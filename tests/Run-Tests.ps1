@@ -1101,9 +1101,19 @@ try {
         Assert-True ($menuExit -eq 0) "ListMenu do Tray falhou: $($menuJson -join ' ')"
         $menuItems = @((($menuJson -join "`n") | ConvertFrom-Json))
         $menuIds = @($menuItems | ForEach-Object { $_.Id })
-        foreach ($reqId in @('telemetry', 'purge', 'saves', 'saves_dir', 'doctor', 'exit')) {
+        foreach ($reqId in @('telemetry', 'purge', 'retention_policy', 'saves', 'saves_dir', 'detect_emulators', 'manual_emulator', 'playlists_preview', 'thumbs_preview', 'popout_corner', 'popout_complete', 'doctor', 'host_monitor', 'exit')) {
             Assert-True ($menuIds -contains $reqId) "Atalho obrigatorio ausente na bandeja: $reqId"
         }
+
+        $telemetrySrc2 = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Telemetry.ps1') -Raw -Encoding UTF8
+        $launcherSrc2 = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Launcher.ps1') -Raw -Encoding UTF8
+        Assert-True ($telemetrySrc2 -match 'Invoke-CloudCartridgeSaveReconcileGuarded') 'Telemetria nao usa SaveGuardian 3-vias.'
+        Assert-True ($launcherSrc2 -match 'Invoke-CloudCartridgeSaveReconcileGuarded') 'Launcher nao usa SaveGuardian 3-vias.'
+
+        $qrOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'Gerar_QR_Doacao.ps1') -Payload 'https://example.org/donate' 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) "DryRun do Gerar_QR_Doacao falhou: $($qrOut -join ' ')"
+        $qrPlan = ($qrOut -join "`n") | ConvertFrom-Json
+        Assert-True ($qrPlan.dry_run -eq $true -and $qrPlan.applied -eq $false) 'Gerar_QR_Doacao sem -Apply nao ficou em modo previa.'
     }
 
     Invoke-Test 'CLI doctor emits versioned JSON' {

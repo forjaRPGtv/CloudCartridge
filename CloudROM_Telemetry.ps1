@@ -13,6 +13,7 @@ param (
     [switch]$AlwaysOnTop = $false,
     [switch]$Popout = $false,
     [switch]$NoWaitAfter = $false,
+    [switch]$NoLogo = $false,
     [switch]$NoColor = $false,
     [switch]$Ascii = $false
 )
@@ -20,12 +21,14 @@ param (
 $ErrorActionPreference = 'Stop'
 try {
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-} catch {}
+}
+catch {}
 
 $script:IsInteractive = $false
 try {
     $script:IsInteractive = (-not [Console]::IsOutputRedirected)
-} catch {
+}
+catch {
     $script:IsInteractive = $false
 }
 
@@ -47,7 +50,8 @@ if ($script:IsInteractive) {
             $host.UI.RawUI.WindowSize = New-Object System.Management.Automation.Host.Size([math]::Min($currentSize.Width, $targetWidth), [math]::Min($currentSize.Height, $targetHeight))
             $host.UI.RawUI.BufferSize = New-Object System.Management.Automation.Host.Size($targetWidth, $targetHeight)
             $host.UI.RawUI.WindowSize = New-Object System.Management.Automation.Host.Size($targetWidth, $targetHeight)
-        } else {
+        }
+        else {
             $targetWidth = [math]::Max($currentSize.Width, 94)
             $targetHeight = [math]::Max($currentSize.Height, 34)
             if ($maxWidth -gt 0) { $targetWidth = [math]::Min($targetWidth, $maxWidth) }
@@ -59,13 +63,22 @@ if ($script:IsInteractive) {
                 $host.UI.RawUI.WindowSize = New-Object System.Management.Automation.Host.Size($targetWidth, $targetHeight)
             }
         }
-    } catch {}
+    }
+    catch {}
 }
 
 $scriptDir = $PSScriptRoot
 $configFile = Join-Path $scriptDir 'config.json'
 $modulePath = Join-Path $scriptDir 'CloudCartridge.Core.psm1'
+$saveGuardianPath = Join-Path $scriptDir 'CloudCartridge.SaveGuardian.psm1'
+$logoModulePath = Join-Path $scriptDir 'CloudCartridge.ConsoleLogos.psm1'
 Import-Module $modulePath -Force
+if (Test-Path -LiteralPath $saveGuardianPath -PathType Leaf) {
+    Import-Module $saveGuardianPath -Force
+}
+if (Test-Path -LiteralPath $logoModulePath -PathType Leaf) {
+    Import-Module $logoModulePath -Force
+}
 $config = Get-CloudCartridgeConfig -ConfigPath $configFile
 
 $baseDir = $config.local_roms_path
@@ -78,7 +91,8 @@ function Get-RegistryData {
     if (Test-Path -LiteralPath $registryFile) {
         try {
             return Get-Content -LiteralPath $registryFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        } catch {}
+        }
+        catch {}
     }
     return [PSCustomObject]@{ retention_days = $retentionDays; games = [PSCustomObject]@{} }
 }
@@ -96,7 +110,8 @@ function Get-TelemetryBoxWidth {
                 if ($winWidth -ge 44) {
                     $width = [math]::Max(52, [math]::Min(64, $winWidth - 2))
                 }
-            } catch {}
+            }
+            catch {}
         }
         return $width
     }
@@ -107,7 +122,8 @@ function Get-TelemetryBoxWidth {
             if ($winWidth -ge 40) {
                 $width = [math]::Max(66, [math]::Min(92, $winWidth - 2))
             }
-        } catch {}
+        }
+        catch {}
     }
     return $width
 }
@@ -153,9 +169,11 @@ function Format-TelemetrySize ([double]$bytes) {
     if ($bytes -lt 0) { $bytes = 0 }
     if ($bytes -ge 1GB) {
         return ('{0:N2} GB' -f ($bytes / 1GB))
-    } elseif ($bytes -ge 1MB) {
+    }
+    elseif ($bytes -ge 1MB) {
         return ('{0:N2} MB' -f ($bytes / 1MB))
-    } elseif ($bytes -ge 1KB) {
+    }
+    elseif ($bytes -ge 1KB) {
         return ('{0:N1} KB' -f ($bytes / 1KB))
     }
     return ('{0:N0} B' -f $bytes)
@@ -192,13 +210,16 @@ function Write-UiText {
     if ($script:UseColor) {
         if ($NoNewline) {
             Write-Host $Text -NoNewline -ForegroundColor $ForegroundColor
-        } else {
+        }
+        else {
             Write-Host $Text -ForegroundColor $ForegroundColor
         }
-    } else {
+    }
+    else {
         if ($NoNewline) {
             Write-Host $Text -NoNewline
-        } else {
+        }
+        else {
             Write-Host $Text
         }
     }
@@ -250,12 +271,13 @@ function Set-TelemetryCursor ([int]$left, [int]$top) {
             [Console]::CursorLeft = $left
             [Console]::CursorTop = $top
         }
-    } catch {}
+    }
+    catch {}
 }
 
 function Ensure-TelemetryWindowNative {
-    if (-not ([System.Management.Automation.PSTypeName]'CloudCartridge.ConsoleWindowNativeV3').Type) {
-        Add-Type -Namespace 'CloudCartridge' -Name 'ConsoleWindowNativeV3' -MemberDefinition @'
+    if (-not ([System.Management.Automation.PSTypeName]'CloudCartridge.ConsoleWindowNativeV4').Type) {
+        Add-Type -Namespace 'CloudCartridge' -Name 'ConsoleWindowNativeV4' -MemberDefinition @'
             [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
             public struct RECT {
                 public int Left;
@@ -266,6 +288,15 @@ function Ensure-TelemetryWindowNative {
 
             [System.Runtime.InteropServices.DllImport("kernel32.dll")]
             public static extern System.IntPtr GetConsoleWindow();
+
+            [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+            public static extern System.IntPtr GetStdHandle(int nStdHandle);
+
+            [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+            public static extern bool GetConsoleMode(System.IntPtr hConsoleHandle, out uint lpMode);
+
+            [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+            public static extern bool SetConsoleMode(System.IntPtr hConsoleHandle, uint dwMode);
 
             [System.Runtime.InteropServices.DllImport("user32.dll")]
             public static extern System.IntPtr GetAncestor(System.IntPtr hwnd, uint gaFlags);
@@ -302,12 +333,29 @@ function Ensure-TelemetryWindowNative {
     }
 }
 
+function Enable-TelemetryVirtualTerminal {
+    if (-not $script:IsInteractive -or -not $script:UseColor) { return $false }
+    try {
+        Ensure-TelemetryWindowNative
+        $stdOut = [CloudCartridge.ConsoleWindowNativeV4]::GetStdHandle(-11)
+        if ($stdOut -eq [System.IntPtr]::Zero) { return $false }
+        [uint32]$mode = 0
+        if (-not [CloudCartridge.ConsoleWindowNativeV4]::GetConsoleMode($stdOut, [ref]$mode)) { return $false }
+        $vtFlag = [uint32]0x0004
+        if (($mode -band $vtFlag) -ne 0) { return $true }
+        return [CloudCartridge.ConsoleWindowNativeV4]::SetConsoleMode($stdOut, ($mode -bor $vtFlag))
+    }
+    catch {
+        return $false
+    }
+}
+
 function Get-TelemetryWindowHandle {
     Ensure-TelemetryWindowNative
-    $hwnd = [CloudCartridge.ConsoleWindowNativeV3]::GetConsoleWindow()
+    $hwnd = [CloudCartridge.ConsoleWindowNativeV4]::GetConsoleWindow()
     if ($hwnd -ne [System.IntPtr]::Zero) {
-        $rootOwner = [CloudCartridge.ConsoleWindowNativeV3]::GetAncestor($hwnd, 3)
-        if ($rootOwner -ne [System.IntPtr]::Zero -and [CloudCartridge.ConsoleWindowNativeV3]::IsWindowVisible($rootOwner)) {
+        $rootOwner = [CloudCartridge.ConsoleWindowNativeV4]::GetAncestor($hwnd, 3)
+        if ($rootOwner -ne [System.IntPtr]::Zero -and [CloudCartridge.ConsoleWindowNativeV4]::IsWindowVisible($rootOwner)) {
             $hwnd = $rootOwner
         }
     }
@@ -323,16 +371,16 @@ function Set-TelemetryWindowTopMost ([bool]$Enable, [string]$DockCorner = '', [s
             $gwlStyle = -16
             $wsThickFrame = 0x00040000
             $wsMaximizeBox = 0x00010000
-            $style = [CloudCartridge.ConsoleWindowNativeV3]::GetWindowLong($hwnd, $gwlStyle)
+            $style = [CloudCartridge.ConsoleWindowNativeV4]::GetWindowLong($hwnd, $gwlStyle)
             $newStyle = $style -band (-bnot ($wsThickFrame -bor $wsMaximizeBox))
-            $null = [CloudCartridge.ConsoleWindowNativeV3]::SetWindowLong($hwnd, $gwlStyle, $newStyle)
+            $null = [CloudCartridge.ConsoleWindowNativeV4]::SetWindowLong($hwnd, $gwlStyle, $newStyle)
         }
         $insertAfter = if ($Enable) { [System.IntPtr](-1) } else { [System.IntPtr](-2) }
         if (-not [string]::IsNullOrWhiteSpace($DockCorner)) {
-            $workArea = New-Object CloudCartridge.ConsoleWindowNativeV3+RECT
-            $winRect = New-Object CloudCartridge.ConsoleWindowNativeV3+RECT
-            $gotWork = [CloudCartridge.ConsoleWindowNativeV3]::SystemParametersInfo(0x0030, 0, [ref]$workArea, 0)
-            $gotRect = [CloudCartridge.ConsoleWindowNativeV3]::GetWindowRect($hwnd, [ref]$winRect)
+            $workArea = New-Object CloudCartridge.ConsoleWindowNativeV4+RECT
+            $winRect = New-Object CloudCartridge.ConsoleWindowNativeV4+RECT
+            $gotWork = [CloudCartridge.ConsoleWindowNativeV4]::SystemParametersInfo(0x0030, 0, [ref]$workArea, 0)
+            $gotRect = [CloudCartridge.ConsoleWindowNativeV4]::GetWindowRect($hwnd, [ref]$winRect)
             if ($gotWork -and $gotRect) {
                 $winWidth = [math]::Max(200, $winRect.Right - $winRect.Left)
                 $winHeight = [math]::Max(120, $winRect.Bottom - $winRect.Top)
@@ -356,13 +404,14 @@ function Set-TelemetryWindowTopMost ([bool]$Enable, [string]$DockCorner = '', [s
                     }
                 }
                 $flags = [uint32](0x0001 -bor 0x0020 -bor 0x0040) # SWP_NOSIZE | SWP_FRAMECHANGED | SWP_SHOWWINDOW
-                $null = [CloudCartridge.ConsoleWindowNativeV3]::SetWindowPos($hwnd, $insertAfter, $targetX, $targetY, 0, 0, $flags)
+                $null = [CloudCartridge.ConsoleWindowNativeV4]::SetWindowPos($hwnd, $insertAfter, $targetX, $targetY, 0, 0, $flags)
                 return
             }
         }
         $flags = [uint32](0x0001 -bor 0x0002 -bor 0x0040) # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
-        $null = [CloudCartridge.ConsoleWindowNativeV3]::SetWindowPos($hwnd, $insertAfter, 0, 0, 0, 0, $flags)
-    } catch {}
+        $null = [CloudCartridge.ConsoleWindowNativeV4]::SetWindowPos($hwnd, $insertAfter, 0, 0, 0, 0, $flags)
+    }
+    catch {}
 }
 
 function Minimize-TelemetryWindow {
@@ -370,14 +419,16 @@ function Minimize-TelemetryWindow {
     try {
         $hwnd = Get-TelemetryWindowHandle
         if ($hwnd -ne [System.IntPtr]::Zero) {
-            $null = [CloudCartridge.ConsoleWindowNativeV3]::ShowWindow($hwnd, 6) # SW_MINIMIZE
+            $null = [CloudCartridge.ConsoleWindowNativeV4]::ShowWindow($hwnd, 6) # SW_MINIMIZE
         }
-    } catch {}
+    }
+    catch {}
 }
 
 function Render-DownloadProgressBlock {
     param(
         [int]$AnchorTop,
+        [int]$AnchorLeft = 0,
         [int]$BoxWidth,
         [double]$Percent,
         [long]$BytesRead,
@@ -389,7 +440,8 @@ function Render-DownloadProgressBlock {
         [string]$PhaseText,
         [string]$SpinnerChar,
         [ConsoleColor]$BarColor = [ConsoleColor]::Green,
-        [ConsoleColor]$PhaseColor = [ConsoleColor]::Yellow
+        [ConsoleColor]$PhaseColor = [ConsoleColor]::Yellow,
+        [switch]$NoTrailingNewline
     )
 
     $c = Get-TelemetryBoxChars
@@ -417,7 +469,8 @@ function Render-DownloadProgressBlock {
     # Linha 3: Velocidade
     $speedValue = if ($AverageSpeedMBs -gt 0 -or $InstantSpeedMBs -gt 0) {
         '{0:N2} MB/s  (media: {1:N2} MB/s)' -f $InstantSpeedMBs, $AverageSpeedMBs
-    } else {
+    }
+    else {
         'Calculando...'
     }
 
@@ -425,15 +478,17 @@ function Render-DownloadProgressBlock {
     $elapsedText = Format-TelemetryDuration $ElapsedSec
     $etaText = if ($clampedPct -ge 100.0) {
         '00:00'
-    } elseif ($EtaSec -ge 0 -and -not [double]::IsInfinity($EtaSec)) {
+    }
+    elseif ($EtaSec -ge 0 -and -not [double]::IsInfinity($EtaSec)) {
         '~' + (Format-TelemetryDuration $EtaSec)
-    } else {
+    }
+    else {
         'calculando...'
     }
     $timeValue = "$elapsedText decorrido  |  Restante: $etaText"
 
     if ($AnchorTop -ge 0) {
-        Set-TelemetryCursor -left 0 -top $AnchorTop
+        Set-TelemetryCursor -left $AnchorLeft -top $AnchorTop
     }
 
     # Linha 0
@@ -441,10 +496,10 @@ function Render-DownloadProgressBlock {
     Write-UiText $leftPhase -ForegroundColor $PhaseColor -NoNewline
     Write-UiText $gap0 -ForegroundColor Gray -NoNewline
     Write-UiText ($pctText + ' ') -ForegroundColor Yellow -NoNewline
-    Write-UiText $c.V -ForegroundColor Cyan
+    Write-UiText $c.V -ForegroundColor Cyan -NoNewline:$NoTrailingNewline
 
     # Linha 1
-    if ($AnchorTop -ge 0) { Set-TelemetryCursor -left 0 -top ($AnchorTop + 1) }
+    if ($AnchorTop -ge 0) { Set-TelemetryCursor -left $AnchorLeft -top ($AnchorTop + 1) }
     Write-UiText ($c.V + ' [') -ForegroundColor Cyan -NoNewline
     if ($filledPart.Length -gt 0) {
         Write-UiText $filledPart -ForegroundColor $BarColor -NoNewline
@@ -452,28 +507,30 @@ function Render-DownloadProgressBlock {
     if ($emptyPart.Length -gt 0) {
         Write-UiText $emptyPart -ForegroundColor DarkGray -NoNewline
     }
-    Write-UiText ('] ' + $c.V) -ForegroundColor Cyan
+    Write-UiText ('] ' + $c.V) -ForegroundColor Cyan -NoNewline:$NoTrailingNewline
 
     # Linha 2: Transferido (no modo Popout combina bytes + velocidade em 1 linha compacta)
     if ($Popout) {
         $speedShort = if ($AverageSpeedMBs -gt 0 -or $InstantSpeedMBs -gt 0) {
             '{0:N2} MB/s' -f $InstantSpeedMBs
-        } else {
+        }
+        else {
             'calculando...'
         }
         $compactStats = ' {0} / {1}  |  {2}' -f (Format-TelemetrySize $BytesRead), (Format-TelemetrySize $TotalBytes), $speedShort
         $compactStats = Format-TelemetryText $compactStats $inner
-        if ($AnchorTop -ge 0) { Set-TelemetryCursor -left 0 -top ($AnchorTop + 2) }
+        if ($AnchorTop -ge 0) { Set-TelemetryCursor -left $AnchorLeft -top ($AnchorTop + 2) }
         Write-UiText $c.V -ForegroundColor Cyan -NoNewline
         Write-UiText $compactStats.PadRight($inner) -ForegroundColor White -NoNewline
-        Write-UiText $c.V -ForegroundColor Cyan
+        Write-UiText $c.V -ForegroundColor Cyan -NoNewline:$NoTrailingNewline
 
         $compactTime = Format-TelemetryText (" $timeValue") $inner
-        if ($AnchorTop -ge 0) { Set-TelemetryCursor -left 0 -top ($AnchorTop + 3) }
+        if ($AnchorTop -ge 0) { Set-TelemetryCursor -left $AnchorLeft -top ($AnchorTop + 3) }
         Write-UiText $c.V -ForegroundColor Cyan -NoNewline
         Write-UiText $compactTime.PadRight($inner) -ForegroundColor DarkGray -NoNewline
-        Write-UiText $c.V -ForegroundColor Cyan
-    } else {
+        Write-UiText $c.V -ForegroundColor Cyan -NoNewline:$NoTrailingNewline
+    }
+    else {
         if ($AnchorTop -ge 0) { Set-TelemetryCursor -left 0 -top ($AnchorTop + 2) }
         Write-BoxKeyValue -label 'Baixado' -value $bytesValue -boxWidth $BoxWidth -valueColor White
 
@@ -508,30 +565,41 @@ function Get-RemainingTimeStr ([DateTime]$lastPlayed, [bool]$isPinned) {
 
     if ($days -gt 0) {
         return "$days dia(s), $hours h e $mins min"
-    } elseif ($hours -gt 0) {
+    }
+    elseif ($hours -gt 0) {
         return "$hours h e $mins min"
-    } else {
+    }
+    else {
         return "$mins minuto(s)"
     }
 }
 
 function Sync-CloudSaves ([string]$gamePath) {
     if (-not $config.enable_cloud_save_sync -or -not $cloudSavesDir -or -not (Test-Path -LiteralPath $cloudSavesDir)) { return }
-    Write-UiText "`n[Cloud Save Sync] Verificando saves gerados durante a partida..." -ForegroundColor Cyan
+    Write-UiText "`n[Save Guardian] Verificando saves gerados durante a partida..." -ForegroundColor Cyan
     $gameBase = [System.IO.Path]::GetFileNameWithoutExtension($gamePath)
     $cleanGameBase = $gameBase -replace '\s*\([^\)]*\)', ''
 
     $localSaveSources = Get-CloudCartridgeLocalSaveDirectories -RetroArchPath $config.retroarch_path -LocalRomsPath $baseDir
+    $raCfgPaths = @()
+    if (-not [string]::IsNullOrWhiteSpace($config.retroarch_path)) {
+        $raCfgCandidate = Join-Path ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($config.retroarch_path))) 'retroarch.cfg'
+        if (Test-Path -LiteralPath $raCfgCandidate -PathType Leaf) { $raCfgPaths = @($raCfgCandidate) }
+    }
+    $useGuardian = ($null -ne (Get-Command 'Invoke-CloudCartridgeSaveReconcileGuarded' -ErrorAction SilentlyContinue))
+    $manifestPath = Join-Path $cloudSavesDir '.save_guardian_manifest.json'
+    $historyRoot = Join-Path $cloudSavesDir '.save_guardian_history'
 
     $syncedCount = 0
+    $conflictCount = 0
     foreach ($source in $localSaveSources) {
         if (Test-Path -LiteralPath $source) {
             $recentSaves = Get-ChildItem -LiteralPath $source -Recurse -File -ErrorAction SilentlyContinue |
-                Where-Object {
-                    ($_.Name -like "*$cleanGameBase*" -or $_.Name -like "*$gameBase*") -and
-                    ($_.Extension -match '^\.(srm|state|mcd|sav|state[0-9]+)$') -and
-                    ((Get-Date) - $_.LastWriteTime).TotalMinutes -le 60
-                }
+            Where-Object {
+                ($_.Name -like "*$cleanGameBase*" -or $_.Name -like "*$gameBase*") -and
+                ($_.Extension -match '^\.(srm|state|mcd|sav|state[0-9]+)$') -and
+                ((Get-Date) - $_.LastWriteTime).TotalMinutes -le 60
+            }
 
             foreach ($s in $recentSaves) {
                 try {
@@ -541,18 +609,46 @@ function Sync-CloudSaves ([string]$gamePath) {
                     if (-not (Test-Path -LiteralPath $destFolder)) {
                         New-Item -ItemType Directory -Path $destFolder -Force | Out-Null
                     }
-                    $result = Copy-CloudCartridgeSaveSafely -SourcePath $s.FullName -DestinationPath $destFile -DestinationRoot $cloudSavesDir
-                    if ($result.status -ne 'unchanged') {
-                        $syncedCount++
-                        Write-UiText "  -> Save sincronizado com versao protegida: $($s.Name)" -ForegroundColor Green
+                    if ($useGuardian) {
+                        $saveKey = $rel.Replace('\', '/')
+                        $result = Invoke-CloudCartridgeSaveReconcileGuarded `
+                            -SaveKey $saveKey `
+                            -LocalPath $s.FullName `
+                            -RemotePath $destFile `
+                            -LocalRoot $source `
+                            -RemoteRoot $cloudSavesDir `
+                            -ManifestPath $manifestPath `
+                            -HistoryRoot $historyRoot `
+                            -RetroArchConfigPaths $raCfgPaths `
+                            -CloudCartridgeSyncEnabled $true `
+                            -RetainVersions 5 `
+                            -Apply
+                        if ($result.decision -eq 'conflict') {
+                            $conflictCount++
+                            Write-UiText "  [CONFLITO] Ambas as versoes preservadas: $($s.Name)" -ForegroundColor Yellow
+                        } elseif ($result.decision -ne 'noop') {
+                            $syncedCount++
+                            Write-UiText "  -> Save protegido (3-vias/$($result.decision)): $($s.Name)" -ForegroundColor Green
+                        }
+                    } else {
+                        $result = Copy-CloudCartridgeSaveSafely -SourcePath $s.FullName -DestinationPath $destFile -DestinationRoot $cloudSavesDir
+                        if ($result.status -ne 'unchanged') {
+                            $syncedCount++
+                            Write-UiText "  -> Save sincronizado com versao protegida: $($s.Name)" -ForegroundColor Green
+                        }
                     }
-                } catch {}
+                } catch {
+                    Write-UiText "  [AVISO] Save nao sincronizado ($($s.Name)): $($_.Exception.Message)" -ForegroundColor Yellow
+                }
             }
         }
     }
 
     if ($syncedCount -gt 0) {
-        Write-UiText "[Cloud Save Sync] Sucesso: $syncedCount save(s) enviados e protegidos na nuvem!" -ForegroundColor Green
+        Write-UiText "[Save Guardian] Sucesso: $syncedCount save(s) reconciliados e versionados na nuvem!" -ForegroundColor Green
+    }
+    if ($conflictCount -gt 0) {
+        Write-UiText "[Save Guardian] Atencao: $conflictCount conflito(s) preservados sem sobrescrita. Rode 'CloudCartridge saves doctor'." -ForegroundColor Yellow
     }
 }
 
@@ -563,11 +659,11 @@ function Check-And-PrefetchMultiDisc ([string]$gamePath) {
     if ($fileName -match '(.*)[\(\[]?(Disc|Disk|CD)\s*1[\)\]]?(.*)') {
         $prefix = $matches[1].Trim()
         $otherDiscs = Get-ChildItem -LiteralPath $parentDir -File -ErrorAction SilentlyContinue |
-            Where-Object {
-                $_.Name -ne $fileName -and
-                $_.Name -match [regex]::Escape($prefix) -and
-                $_.Name -match '(Disc|Disk|CD)\s*[2-9]'
-            }
+        Where-Object {
+            $_.Name -ne $fileName -and
+            $_.Name -match [regex]::Escape($prefix) -and
+            $_.Name -match '(Disc|Disk|CD)\s*[2-9]'
+        }
 
         if ($otherDiscs -and $otherDiscs.Count -gt 0) {
             $boxWidth = Get-TelemetryBoxWidth
@@ -609,12 +705,12 @@ function Draw-InstalledGamesPanel {
                 $totalBytesCached += ($sizeMB * 1MB)
                 $dt = if ($item.last_played) { [DateTime]$item.last_played } else { Get-Date }
                 $cachedItems.Add([PSCustomObject]@{
-                    Title      = [string]$item.title
-                    System     = [string]$item.system
-                    SizeMB     = $sizeMB
-                    LastPlayed = $dt
-                    IsPinned   = [bool]$item.is_pinned
-                })
+                        Title      = [string]$item.title
+                        System     = [string]$item.system
+                        SizeMB     = $sizeMB
+                        LastPlayed = $dt
+                        IsPinned   = [bool]$item.is_pinned
+                    })
             }
         }
     }
@@ -628,11 +724,13 @@ function Draw-InstalledGamesPanel {
         Write-UiText $c.V -ForegroundColor DarkCyan -NoNewline
         Write-UiText $emptyMsg.PadRight($inner) -ForegroundColor Gray -NoNewline
         Write-UiText $c.V -ForegroundColor DarkCyan
-    } else {
+    }
+    else {
         $sorted = @($cachedItems | Sort-Object @{ Expression = { $_.IsPinned }; Descending = $true }, @{ Expression = { $_.LastPlayed }; Descending = $true })
         $displayList = if ($MaxVisibleGames -gt 0 -and $sorted.Count -gt $MaxVisibleGames) {
             @($sorted | Select-Object -First $MaxVisibleGames)
-        } else {
+        }
+        else {
             $sorted
         }
 
@@ -647,7 +745,8 @@ function Draw-InstalledGamesPanel {
 
             $metaText = if ($entry.IsPinned) {
                 "       Jogado em $($entry.LastPlayed.ToString('dd/MM HH:mm')) | $remStr"
-            } else {
+            }
+            else {
                 "       Jogado em $($entry.LastPlayed.ToString('dd/MM HH:mm')) | Expira em: $remStr"
             }
             $metaText = Format-TelemetryText $metaText $inner
@@ -731,36 +830,140 @@ $null = Set-CloudCartridgeDownloadJobState -JournalPath $downloadJournal -JobId 
 # Desenho inicial do card com ancora dinamica (nunca usa numeros de linha fixos)
 $modeLabel = if ($PrefetchOnly) {
     'Prefetch Multi-Disco (baixa prioridade)'
-} elseif ($AlwaysOnTop) {
+}
+elseif ($AlwaysOnTop) {
     'Sobreposicao (no topo durante download) -> Cache Local'
-} else {
+}
+else {
     'Streaming sob demanda -> Cache Local'
 }
 $originLabel = if ($dedupNotice) { "Google Drive (Nuvem) | $dedupNotice" } else { 'Google Drive (Nuvem)' }
 $spinnerFrames = @('|', '/', '-', '\')
 $spinnerIdx = 0
 $progressAnchorTop = -1
+$progressAnchorLeft = 0
+$progressBoxWidth = $boxWidth
 $footerAnchorTop = -1
 $cursorWasVisible = $true
+$logoLines = @()
+$logoCols = 20
+$logoRows = 10
+
+if ($Popout -and (-not $NoLogo) -and $config.popout_show_console_logo -and $script:IsInteractive -and $script:UseColor -and (Get-Command 'Get-CloudCartridgeConsoleLogoAnsiLines' -ErrorAction SilentlyContinue)) {
+    if (Enable-TelemetryVirtualTerminal) {
+        $logoLines = @(Get-CloudCartridgeConsoleLogoAnsiLines -PlatformName $platform)
+    }
+}
+
+$hasPopoutLogo = ($Popout -and $logoLines.Count -eq $logoRows)
+if ($Popout -and $script:IsInteractive) {
+    try {
+        $targetW = if ($hasPopoutLogo) { 88 } else { 66 }
+        $targetH = if ($hasPopoutLogo) { 11 } else { 9 }
+        $maxW = $host.UI.RawUI.MaxWindowSize.Width
+        $maxH = $host.UI.RawUI.MaxWindowSize.Height
+        if ($maxW -gt 0) { $targetW = [math]::Min($targetW, $maxW) }
+        if ($maxH -gt 0) { $targetH = [math]::Min($targetH, $maxH) }
+        $curW = $host.UI.RawUI.WindowSize.Width
+        $curH = $host.UI.RawUI.WindowSize.Height
+        $bufW = [math]::Max($host.UI.RawUI.BufferSize.Width, $targetW)
+        $bufH = [math]::Max($host.UI.RawUI.BufferSize.Height, $targetH)
+        $host.UI.RawUI.BufferSize = New-Object System.Management.Automation.Host.Size($bufW, $bufH)
+        $host.UI.RawUI.WindowSize = New-Object System.Management.Automation.Host.Size([math]::Min($curW, $targetW), [math]::Min($curH, $targetH))
+        $host.UI.RawUI.BufferSize = New-Object System.Management.Automation.Host.Size($targetW, $targetH)
+        $host.UI.RawUI.WindowSize = New-Object System.Management.Automation.Host.Size($targetW, $targetH)
+
+        # Garantir que nenhuma linha jamais exceda a largura real obtida pela janela
+        $actualW = $host.UI.RawUI.WindowSize.Width
+        if ($hasPopoutLogo) {
+            $progressAnchorLeft = $logoCols + 2
+            $progressBoxWidth = [math]::Min(62, $actualW - $progressAnchorLeft - 2)
+            if ($progressBoxWidth -lt 44) {
+                $hasPopoutLogo = $false
+                $progressAnchorLeft = 0
+                $progressBoxWidth = [math]::Max(44, [math]::Min(64, $actualW - 2))
+            }
+        }
+        else {
+            $boxWidth = [math]::Max(44, [math]::Min(64, $actualW - 2))
+            $progressBoxWidth = $boxWidth
+        }
+    }
+    catch {
+        $hasPopoutLogo = $false
+        $progressAnchorLeft = 0
+    }
+}
+elseif ($hasPopoutLogo) {
+    $progressAnchorLeft = $logoCols + 2
+    $progressBoxWidth = 62
+}
 
 if ($script:IsInteractive) {
     if ($Popout) {
         $dockCorner = if ($config.PSObject.Properties['popout_corner'] -and $config.popout_corner) { [string]$config.popout_corner } else { 'bottom-left' }
         Set-TelemetryWindowTopMost -Enable $true -DockCorner $dockCorner -FixedSize
-    } elseif ($AlwaysOnTop) {
+    }
+    elseif ($AlwaysOnTop) {
         Set-TelemetryWindowTopMost -Enable $true
     }
     try {
         $cursorWasVisible = [Console]::CursorVisible
         [Console]::CursorVisible = $false
-    } catch {}
+    }
+    catch {}
     try {
         Clear-Host
         $host.UI.RawUI.WindowTitle = "[  0.0%] $shortTitle - CloudCartridge"
-    } catch {}
+    }
+    catch {}
 }
 
-if ($Popout) {
+if ($hasPopoutLogo) {
+    $c = Get-TelemetryBoxChars
+    $rightInner = $progressBoxWidth - 2 # 60 colunas internas para telemetria
+
+    # Linha 0: logo[0] sem borda a esquerda (card centralizado verticalmente nas linhas 1..8)
+    [Console]::WriteLine(' ' + $logoLines[0] + ' ')
+
+    # Linha 1: logo[1] + topo do card de telemetria
+    $cleanTitle = ' CLOUDCARTRIDGE :: DOWNLOAD '
+    $leftPad = [math]::Max(2, [int][math]::Floor(($rightInner - $cleanTitle.Length) / 2))
+    $rightPad = [math]::Max(0, $rightInner - $leftPad - $cleanTitle.Length)
+    [Console]::Write(' ' + $logoLines[1] + ' ')
+    Write-UiText ($c.TL + ($c.H * $leftPad)) -ForegroundColor Cyan -NoNewline
+    Write-UiText $cleanTitle -ForegroundColor Yellow -NoNewline
+    Write-UiText (($c.H * $rightPad) + $c.TR) -ForegroundColor Cyan
+
+    # Linha 2: logo[2] + titulo do jogo
+    $compactHeader = Format-TelemetryText (" [$platform] $fileName") ($rightInner - 1)
+    [Console]::Write(' ' + $logoLines[2] + ' ')
+    Write-UiText $c.V -ForegroundColor Cyan -NoNewline
+    Write-UiText $compactHeader.PadRight($rightInner) -ForegroundColor White -NoNewline
+    Write-UiText $c.V -ForegroundColor Cyan
+
+    # Linha 3: logo[3] + divisoria da telemetria
+    [Console]::Write(' ' + $logoLines[3] + ' ')
+    Write-UiText ($c.ML + ($c.H * $rightInner) + $c.MR) -ForegroundColor Cyan
+
+    if ($script:IsInteractive) {
+        try { $progressAnchorTop = [Console]::CursorTop } catch { $progressAnchorTop = -1 }
+    }
+
+    # Linhas 4..7: logo[4..7] fixo a esquerda + espaco da telemetria a direita
+    for ($logoIdx = 4; $logoIdx -le 7; $logoIdx++) {
+        [Console]::Write(' ' + $logoLines[$logoIdx] + ' ')
+        Write-UiText ($c.V + (' ' * $rightInner) + $c.V) -ForegroundColor Cyan
+    }
+
+    # Linha 8: logo[8] + base do card de telemetria
+    [Console]::Write(' ' + $logoLines[8] + ' ')
+    Write-UiText ($c.BL + ($c.H * $rightInner) + $c.BR) -ForegroundColor Cyan
+
+    # Linha 9: logo[9] sem borda a esquerda
+    [Console]::WriteLine(' ' + $logoLines[9] + ' ')
+}
+elseif ($Popout) {
     $c = Get-TelemetryBoxChars
     $inner = $boxWidth - 2
     Write-BoxTop -title 'CLOUDCARTRIDGE :: DOWNLOAD' -boxWidth $boxWidth -borderColor Cyan -titleColor Yellow
@@ -769,7 +972,11 @@ if ($Popout) {
     Write-UiText $compactHeader.PadRight($inner) -ForegroundColor White -NoNewline
     Write-UiText $c.V -ForegroundColor Cyan
     Write-BoxDivider -boxWidth $boxWidth -borderColor Cyan
-} else {
+    if ($script:IsInteractive) {
+        try { $progressAnchorTop = [Console]::CursorTop } catch { $progressAnchorTop = -1 }
+    }
+}
+else {
     Write-BoxTop -title 'CLOUDCARTRIDGE :: DOWNLOAD EM TEMPO REAL' -boxWidth $boxWidth -borderColor Cyan -titleColor Yellow
     Write-BoxKeyValue -label 'Modo' -value $modeLabel -boxWidth $boxWidth -valueColor Cyan
     Write-BoxKeyValue -label 'Plataforma' -value $platform -boxWidth $boxWidth -valueColor White
@@ -777,16 +984,16 @@ if ($Popout) {
     Write-BoxKeyValue -label 'Tamanho' -value (Format-TelemetrySize $totalBytes) -boxWidth $boxWidth -valueColor White
     Write-BoxKeyValue -label 'Origem' -value $originLabel -boxWidth $boxWidth -valueColor Cyan
     Write-BoxDivider -boxWidth $boxWidth -borderColor Cyan
-}
-
-if ($script:IsInteractive) {
-    try { $progressAnchorTop = [Console]::CursorTop } catch { $progressAnchorTop = -1 }
+    if ($script:IsInteractive) {
+        try { $progressAnchorTop = [Console]::CursorTop } catch { $progressAnchorTop = -1 }
+    }
 }
 
 $initialPercent = if ($totalBytes -gt 0) { [math]::Min(100.0, [math]::Round(($resumeBytes / $totalBytes) * 100.0, 1)) } else { 0.0 }
 Render-DownloadProgressBlock `
     -AnchorTop $progressAnchorTop `
-    -BoxWidth $boxWidth `
+    -AnchorLeft $progressAnchorLeft `
+    -BoxWidth $progressBoxWidth `
     -Percent $initialPercent `
     -BytesRead $resumeBytes `
     -TotalBytes $totalBytes `
@@ -797,9 +1004,15 @@ Render-DownloadProgressBlock `
     -PhaseText 'Iniciando conexao de streaming...' `
     -SpinnerChar $spinnerFrames[0] `
     -BarColor Green `
-    -PhaseColor Yellow
+    -PhaseColor Yellow `
+    -NoTrailingNewline:$hasPopoutLogo
 
-Write-BoxBottom -boxWidth $boxWidth -borderColor Cyan
+if (-not $hasPopoutLogo) {
+    Write-BoxBottom -boxWidth $boxWidth -borderColor Cyan
+}
+elseif ($script:IsInteractive -and $progressAnchorTop -ge 0) {
+    Set-TelemetryCursor -left 0 -top ($progressAnchorTop + 5)
+}
 
 if (-not $Popout) {
     Write-UiText ''
@@ -811,10 +1024,12 @@ if (-not $Popout) {
             $availableRows = $host.UI.RawUI.WindowSize.Height - [Console]::CursorTop - 9
             if ($availableRows -ge 4) {
                 $maxVisibleCacheItems = [math]::Min(6, [int][math]::Floor($availableRows / 2))
-            } else {
+            }
+            else {
                 $maxVisibleCacheItems = 1
             }
-        } catch {}
+        }
+        catch {}
     }
     Draw-InstalledGamesPanel -BoxWidth $boxWidth -MaxVisibleGames $maxVisibleCacheItems
 }
@@ -868,10 +1083,12 @@ try {
             if ($script:IsInteractive -and $progressAnchorTop -ge 0) {
                 try {
                     $host.UI.RawUI.WindowTitle = ("[{0,5:N1}%] {1} - CloudCartridge" -f $percent, $shortTitle)
-                } catch {}
+                }
+                catch {}
                 Render-DownloadProgressBlock `
                     -AnchorTop $progressAnchorTop `
-                    -BoxWidth $boxWidth `
+                    -AnchorLeft $progressAnchorLeft `
+                    -BoxWidth $progressBoxWidth `
                     -Percent $percent `
                     -BytesRead $readTotal `
                     -TotalBytes $totalBytes `
@@ -882,7 +1099,8 @@ try {
                     -PhaseText $phaseLabel `
                     -SpinnerChar $spinnerFrames[$spinnerIdx] `
                     -BarColor Green `
-                    -PhaseColor Yellow
+                    -PhaseColor Yellow `
+                    -NoTrailingNewline:$hasPopoutLogo
             }
 
             $null = Set-CloudCartridgeDownloadJobState -JournalPath $downloadJournal -JobId $downloadJobId -State active -BytesDownloaded $readTotal -TotalBytes $totalBytes
@@ -895,10 +1113,12 @@ try {
     if ($script:IsInteractive -and $progressAnchorTop -ge 0) {
         try {
             $host.UI.RawUI.WindowTitle = "[SHA256] $shortTitle - CloudCartridge"
-        } catch {}
+        }
+        catch {}
         Render-DownloadProgressBlock `
             -AnchorTop $progressAnchorTop `
-            -BoxWidth $boxWidth `
+            -AnchorLeft $progressAnchorLeft `
+            -BoxWidth $progressBoxWidth `
             -Percent 100.0 `
             -BytesRead $totalBytes `
             -TotalBytes $totalBytes `
@@ -909,15 +1129,18 @@ try {
             -PhaseText 'Validando integridade (SHA-256)...' `
             -SpinnerChar '*' `
             -BarColor Cyan `
-            -PhaseColor Cyan
+            -PhaseColor Cyan `
+            -NoTrailingNewline:$hasPopoutLogo
     }
-} catch {
+}
+catch {
     $null = Set-CloudCartridgeDownloadJobState -JournalPath $downloadJournal -JobId $downloadJobId -State failed -BytesDownloaded $readTotal -TotalBytes $totalBytes -ErrorMessage $_.Exception.Message
     if ($script:IsInteractive -and $footerAnchorTop -ge 0) {
         Set-TelemetryCursor -left 0 -top $footerAnchorTop
     }
     throw
-} finally {
+}
+finally {
     if ($stream) { $stream.Close(); $stream.Dispose() }
     $stopwatch.Stop()
     if ($script:IsInteractive) {
@@ -933,7 +1156,8 @@ $contentSha256 = (Get-FileHash -LiteralPath $FilePath -Algorithm SHA256).Hash.To
 $reg = Get-RegistryData
 if (-not $reg.PSObject.Properties['games']) {
     $reg | Add-Member -MemberType NoteProperty -Name 'games' -Value ([PSCustomObject]@{})
-} elseif ($null -eq $reg.games) {
+}
+elseif ($null -eq $reg.games) {
     $reg.games = [PSCustomObject]@{}
 }
 $cleanPath = $FilePath.Replace('/', '\')
@@ -953,7 +1177,8 @@ $entry = [PSCustomObject]@{
 }
 if ($reg.games.PSObject.Properties[$cleanPath]) {
     $reg.games.$cleanPath = $entry
-} else {
+}
+else {
     $reg.games | Add-Member -MemberType NoteProperty -Name $cleanPath -Value $entry
 }
 Save-RegistryData $reg
@@ -964,10 +1189,12 @@ $doneAvgSpeed = if ($doneElapsed -gt 0.01) { (($readTotal - $resumeBytes) / 1MB)
 if ($script:IsInteractive -and $progressAnchorTop -ge 0) {
     try {
         $host.UI.RawUI.WindowTitle = "[PRONTO] $shortTitle - CloudCartridge"
-    } catch {}
+    }
+    catch {}
     Render-DownloadProgressBlock `
         -AnchorTop $progressAnchorTop `
-        -BoxWidth $boxWidth `
+        -AnchorLeft $progressAnchorLeft `
+        -BoxWidth $progressBoxWidth `
         -Percent 100.0 `
         -BytesRead $totalBytes `
         -TotalBytes $totalBytes `
@@ -978,7 +1205,8 @@ if ($script:IsInteractive -and $progressAnchorTop -ge 0) {
         -PhaseText 'Concluido e verificado (SHA-256 OK)' `
         -SpinnerChar 'OK' `
         -BarColor Green `
-        -PhaseColor Green
+        -PhaseColor Green `
+        -NoTrailingNewline:$hasPopoutLogo
 }
 
 if ($script:IsInteractive -and $footerAnchorTop -ge 0) {
@@ -1016,7 +1244,8 @@ if ($LaunchAfter) {
                     exit 0
                 }
             }
-        } catch {}
+        }
+        catch {}
     }
 
     $coreMappingFile = Join-Path $scriptDir 'core_mapping.json'
@@ -1029,7 +1258,8 @@ if ($LaunchAfter) {
 
     if ($coreInfo -and (Test-Path -LiteralPath $coreInfo.CorePath) -and (Test-Path -LiteralPath $retroArchExe)) {
         Start-Process -FilePath $retroArchExe -ArgumentList '-L', "`"$($coreInfo.CorePath)`"", "`"$FilePath`"" -Wait
-    } else {
+    }
+    else {
         Start-Process -FilePath $FilePath -Wait
     }
 
@@ -1045,7 +1275,8 @@ if (-not $LaunchAfter) {
             exit 0
         }
         Minimize-TelemetryWindow
-    } else {
+    }
+    else {
         # Modo Companheiro Ativo: Janela permanece aberta durante a partida
         Write-UiText ''
         Write-BoxTop -title 'HUD COMPANHEIRO ATIVO' -boxWidth $boxWidth -borderColor DarkCyan -titleColor Cyan

@@ -7,7 +7,10 @@ As mudanças relevantes do CloudCartridge são registradas neste arquivo. O proj
 ### Adicionado
 
 - Modo popout wireframe compacto (`-Popout`) com tamanho fixo (`66x9`), ancoragem configurável (`popout_corner`), opção `popout_close_on_complete` e Always-on-Top via `conhost.exe` durante o download.
-- Monitor silencioso no logon do Windows (`Setup_Background_Watcher.ps1` e `Instalar_Monitor_Segundo_Plano.cmd`) com tarefa agendada por usuário e trava de instância única (`Mutex`).
+- Ícone transparente da fita de SNES cinza claro na bandeja do sistema (`CloudCartridge.Tray.ps1` + `assets/cloudcartridge-tray.ico`) com menu no botão esquerdo/direito para cache/retenção, Save Doctor, detecção automática e apontamento manual de emuladores (com backup), prévia de playlists/capas e preferências do popout.
+- Monitor silencioso no logon do Windows (`Setup_Background_Watcher.ps1` e `Instalar_Monitor_Segundo_Plano.cmd`) com tarefa agendada por usuário para Watcher e Bandeja e trava de instância única (`Mutex`).
+- Unificação do `Sync-CloudSaves` em `CloudROM_Telemetry.ps1` e `CloudROM_Launcher.ps1` com o motor três-vias `Invoke-CloudCartridgeSaveReconcileGuarded` do Save Guardian (versionamento, locks e preservação de conflitos).
+- Utilitário local `Gerar_QR_Doacao.ps1` com modo prévia para geração offline de QR Code de doação.
 - Resolução dinâmica de diretórios de saves/states a partir do `retroarch.cfg` (`Get-CloudCartridgeLocalSaveDirectories`).
 
 ### Corrigido

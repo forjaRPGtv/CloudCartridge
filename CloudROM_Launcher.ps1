@@ -15,7 +15,11 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = $PSScriptRoot
 $configFile = Join-Path $scriptDir "config.json"
 $modulePath = Join-Path $scriptDir 'CloudCartridge.Core.psm1'
+$saveGuardianPath = Join-Path $scriptDir 'CloudCartridge.SaveGuardian.psm1'
 Import-Module $modulePath -Force
+if (Test-Path -LiteralPath $saveGuardianPath -PathType Leaf) {
+    Import-Module $saveGuardianPath -Force
+}
 $config = Get-CloudCartridgeConfig -ConfigPath $configFile
 
 $baseDir = $config.local_roms_path
@@ -51,13 +55,22 @@ function Save-CacheRegistry ($reg) {
 
 function Sync-CloudSaves ([string]$gamePath) {
     if (-not $config.enable_cloud_save_sync -or -not $cloudSavesDir -or -not (Test-Path -LiteralPath $cloudSavesDir)) { return }
-    Write-Host "`n[Cloud Save Sync] Verificando saves gerados durante a partida..." -ForegroundColor Cyan
+    Write-Host "`n[Save Guardian] Verificando saves gerados durante a partida..." -ForegroundColor Cyan
     $gameBase = [System.IO.Path]::GetFileNameWithoutExtension($gamePath)
     $cleanGameBase = $gameBase -replace '\s*\([^\)]*\)', ''
     
     $localSaveSources = Get-CloudCartridgeLocalSaveDirectories -RetroArchPath $retroArchExe -LocalRomsPath $baseDir
+    $raCfgPaths = @()
+    if (-not [string]::IsNullOrWhiteSpace($retroArchExe)) {
+        $raCfgCandidate = Join-Path ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($retroArchExe))) 'retroarch.cfg'
+        if (Test-Path -LiteralPath $raCfgCandidate -PathType Leaf) { $raCfgPaths = @($raCfgCandidate) }
+    }
+    $useGuardian = ($null -ne (Get-Command 'Invoke-CloudCartridgeSaveReconcileGuarded' -ErrorAction SilentlyContinue))
+    $manifestPath = Join-Path $cloudSavesDir '.save_guardian_manifest.json'
+    $historyRoot = Join-Path $cloudSavesDir '.save_guardian_history'
 
     $syncedCount = 0
+    $conflictCount = 0
     foreach ($source in $localSaveSources) {
         if (Test-Path -LiteralPath $source) {
             $recentSaves = Get-ChildItem -LiteralPath $source -Recurse -File -ErrorAction SilentlyContinue |
@@ -75,18 +88,46 @@ function Sync-CloudSaves ([string]$gamePath) {
                     if (-not (Test-Path -LiteralPath $destFolder)) {
                         New-Item -ItemType Directory -Path $destFolder -Force | Out-Null
                     }
-                    $result = Copy-CloudCartridgeSaveSafely -SourcePath $s.FullName -DestinationPath $destFile -DestinationRoot $cloudSavesDir
-                    if ($result.status -ne 'unchanged') {
-                        $syncedCount++
-                        Write-Host "  -> Save sincronizado com versao protegida: $($s.Name)" -ForegroundColor Green
+                    if ($useGuardian) {
+                        $saveKey = $rel.Replace('\', '/')
+                        $result = Invoke-CloudCartridgeSaveReconcileGuarded `
+                            -SaveKey $saveKey `
+                            -LocalPath $s.FullName `
+                            -RemotePath $destFile `
+                            -LocalRoot $source `
+                            -RemoteRoot $cloudSavesDir `
+                            -ManifestPath $manifestPath `
+                            -HistoryRoot $historyRoot `
+                            -RetroArchConfigPaths $raCfgPaths `
+                            -CloudCartridgeSyncEnabled $true `
+                            -RetainVersions 5 `
+                            -Apply
+                        if ($result.decision -eq 'conflict') {
+                            $conflictCount++
+                            Write-Host "  [CONFLITO] Ambas as versoes preservadas: $($s.Name)" -ForegroundColor Yellow
+                        } elseif ($result.decision -ne 'noop') {
+                            $syncedCount++
+                            Write-Host "  -> Save protegido (3-vias/$($result.decision)): $($s.Name)" -ForegroundColor Green
+                        }
+                    } else {
+                        $result = Copy-CloudCartridgeSaveSafely -SourcePath $s.FullName -DestinationPath $destFile -DestinationRoot $cloudSavesDir
+                        if ($result.status -ne 'unchanged') {
+                            $syncedCount++
+                            Write-Host "  -> Save sincronizado com versao protegida: $($s.Name)" -ForegroundColor Green
+                        }
                     }
-                } catch {}
+                } catch {
+                    Write-Host "  [AVISO] Save nao sincronizado ($($s.Name)): $($_.Exception.Message)" -ForegroundColor Yellow
+                }
             }
         }
     }
 
     if ($syncedCount -gt 0) {
-        Write-Host "[Cloud Save Sync] Sucesso: $syncedCount save(s) enviados e protegidos na nuvem!" -ForegroundColor Green
+        Write-Host "[Save Guardian] Sucesso: $syncedCount save(s) reconciliados e versionados na nuvem!" -ForegroundColor Green
+    }
+    if ($conflictCount -gt 0) {
+        Write-Host "[Save Guardian] Atencao: $conflictCount conflito(s) preservados sem sobrescrita. Rode 'CloudCartridge saves doctor'." -ForegroundColor Yellow
     }
 }
 
