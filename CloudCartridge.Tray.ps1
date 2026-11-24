@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # CloudCartridge.Tray.ps1 - Icone na Bandeja do Sistema (Fita SNES)
 # Menu rapido no botao esquerdo e direito para atalhos de terminal do CloudCartridge
 # ==============================================================================
@@ -164,11 +164,12 @@ try {
     $miTelemetry.Add_Click({ Start-ScriptTerminal -ScriptName 'CloudROM_Telemetry.ps1' -ExtraArgs @('-DashboardOnly') })
     $null = $smCache.DropDownItems.Add($miTelemetry)
 
+    function Start-TrayView ([string]$ViewName) {
+        Start-ScriptTerminal -ScriptName 'CloudCartridge.TrayViews.ps1' -ExtraArgs @('-View', $ViewName)
+    }
+
     $miPurge = New-Object System.Windows.Forms.ToolStripMenuItem('Limpar Jogos Expirados Agora')
-    $miPurge.Add_Click({
-        $launcher = Join-Path $scriptDir 'CloudROM_Launcher.ps1'
-        Start-TerminalAction "& `"$launcher`" -PurgeOnly; Write-Host ''; Write-Host 'Pressione Enter para fechar...' -ForegroundColor Gray; Read-Host"
-    })
+    $miPurge.Add_Click({ Start-TrayView 'purge' })
     $null = $smCache.DropDownItems.Add($miPurge)
 
     $smRetention = New-Object System.Windows.Forms.ToolStripMenuItem('Retencao do Cache')
@@ -198,10 +199,7 @@ try {
     # --- SUBMENU: SAVES (SAVE GUARDIAN) ---
     $smSaves = New-Object System.Windows.Forms.ToolStripMenuItem('Saves (Save Guardian)')
     $miSaves = New-Object System.Windows.Forms.ToolStripMenuItem('Diagnosticar Saves (Save Doctor)')
-    $miSaves.Add_Click({
-        $cli = Join-Path $scriptDir 'CloudCartridge.ps1'
-        Start-TerminalAction "& `"$cli`" saves doctor; Write-Host ''; Write-Host 'Pressione Enter para fechar...' -ForegroundColor Gray; Read-Host"
-    })
+    $miSaves.Add_Click({ Start-TrayView 'saves' })
     $null = $smSaves.DropDownItems.Add($miSaves)
 
     $miSavesDir = New-Object System.Windows.Forms.ToolStripMenuItem('Abrir Pasta de Saves')
@@ -217,10 +215,7 @@ try {
     # --- SUBMENU: EMULADORES & BIBLIOTECA ---
     $smEmulators = New-Object System.Windows.Forms.ToolStripMenuItem('Emuladores && Biblioteca')
     $miDetect = New-Object System.Windows.Forms.ToolStripMenuItem('Detectar Emuladores e Nucleos Agora')
-    $miDetect.Add_Click({
-        $cli = Join-Path $scriptDir 'CloudCartridge.ps1'
-        Start-TerminalAction "& `"$cli`" detect --refresh; Write-Host ''; Write-Host 'Pressione Enter para fechar...' -ForegroundColor Gray; Read-Host"
-    })
+    $miDetect.Add_Click({ Start-TrayView 'detect' })
     $null = $smEmulators.DropDownItems.Add($miDetect)
 
     $smManualEmu = New-Object System.Windows.Forms.ToolStripMenuItem('Apontar Emulador Manualmente...')
@@ -247,17 +242,11 @@ try {
     $null = $smEmulators.DropDownItems.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 
     $miPlaylists = New-Object System.Windows.Forms.ToolStripMenuItem('Sincronizar Playlists (Previa)')
-    $miPlaylists.Add_Click({
-        $cli = Join-Path $scriptDir 'CloudCartridge.ps1'
-        Start-TerminalAction "& `"$cli`" playlists sync --dry-run; Write-Host ''; Write-Host 'Pressione Enter para fechar...' -ForegroundColor Gray; Read-Host"
-    })
+    $miPlaylists.Add_Click({ Start-TrayView 'playlists' })
     $null = $smEmulators.DropDownItems.Add($miPlaylists)
 
     $miThumbs = New-Object System.Windows.Forms.ToolStripMenuItem('Reparar Capas Ausentes (Previa)')
-    $miThumbs.Add_Click({
-        $cli = Join-Path $scriptDir 'CloudCartridge.ps1'
-        Start-TerminalAction "& `"$cli`" thumbnails plan; Write-Host ''; Write-Host 'Pressione Enter para fechar...' -ForegroundColor Gray; Read-Host"
-    })
+    $miThumbs.Add_Click({ Start-TrayView 'thumbnails' })
     $null = $smEmulators.DropDownItems.Add($miThumbs)
     $null = $menu.Items.Add($smEmulators)
 
@@ -320,10 +309,7 @@ try {
     $null = $menu.Items.Add($miRetroArch)
 
     $miDoctor = New-Object System.Windows.Forms.ToolStripMenuItem('Diagnostico Completo (Doctor)')
-    $miDoctor.Add_Click({
-        $cli = Join-Path $scriptDir 'CloudCartridge.ps1'
-        Start-TerminalAction "& `"$cli`" doctor; Write-Host ''; Write-Host 'Pressione Enter para fechar...' -ForegroundColor Gray; Read-Host"
-    })
+    $miDoctor.Add_Click({ Start-TrayView 'doctor' })
     $null = $menu.Items.Add($miDoctor)
 
     $miHostMonitor = New-Object System.Windows.Forms.ToolStripMenuItem('Monitor do Host')

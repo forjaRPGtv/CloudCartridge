@@ -1114,6 +1114,14 @@ try {
         Assert-True ($LASTEXITCODE -eq 0) "DryRun do Gerar_QR_Doacao falhou: $($qrOut -join ' ')"
         $qrPlan = ($qrOut -join "`n") | ConvertFrom-Json
         Assert-True ($qrPlan.dry_run -eq $true -and $qrPlan.applied -eq $false) 'Gerar_QR_Doacao sem -Apply nao ficou em modo previa.'
+
+        $viewOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'CloudCartridge.TrayViews.ps1') -View saves -NoPause -Ascii -NoColor 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) "TrayViews (saves) falhou: $($viewOut -join ' ')"
+        $viewBoxLines = @($viewOut | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^(\+|\|)' })
+        Assert-True ($viewBoxLines.Count -ge 6) 'TrayViews nao renderizou card wireframe.'
+        foreach ($vl in $viewBoxLines) {
+            Assert-True ($vl.Length -eq 84) "Linha do TrayViews desalinhada ($($vl.Length) != 84): $vl"
+        }
     }
 
     Invoke-Test 'CLI doctor emits versioned JSON' {
