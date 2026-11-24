@@ -33,6 +33,7 @@ function Get-CloudCartridgeConfig {
         max_concurrent_downloads   = 3
         popout_corner              = 'bottom-left'
         popout_close_on_complete   = $false
+        language                   = 'auto'
     }
 
     if (Test-Path -LiteralPath $ConfigPath) {
@@ -69,6 +70,13 @@ function Get-CloudCartridgeConfig {
     }
     $defaults.popout_corner = $corner
     $defaults.popout_close_on_complete = [bool]$defaults.popout_close_on_complete
+    $validLanguages = @('auto', 'pt-BR', 'en-US', 'es-ES', 'fr-FR', 'ja-JP', 'zh-CN')
+    $lang = ([string]$defaults.language).Trim()
+    $matchedLang = @($validLanguages | Where-Object { $_ -ieq $lang } | Select-Object -First 1)
+    if ($matchedLang.Count -eq 0) {
+        throw "language deve ser um de: $($validLanguages -join ', ')."
+    }
+    $defaults.language = $matchedLang[0]
 
     return [PSCustomObject]$defaults
 }
@@ -654,6 +662,74 @@ function Get-CloudCartridgeLocalSaveDirectories {
     return @($result)
 }
 
+function Resolve-CloudCartridgeLanguage {
+    [CmdletBinding()]
+    param([string]$ConfiguredLanguage = 'auto')
+
+    $supported = @('pt-BR', 'en-US', 'es-ES', 'fr-FR', 'ja-JP', 'zh-CN')
+    $clean = ([string]$ConfiguredLanguage).Trim()
+    if (-not [string]::IsNullOrWhiteSpace($clean) -and $clean -ine 'auto') {
+        $exact = @($supported | Where-Object { $_ -ieq $clean } | Select-Object -First 1)
+        if ($exact.Count -gt 0) { return $exact[0] }
+    }
+    try {
+        $uiCulture = [System.Globalization.CultureInfo]::CurrentUICulture.Name
+        if ($uiCulture -like 'pt*') { return 'pt-BR' }
+        if ($uiCulture -like 'es*') { return 'es-ES' }
+        if ($uiCulture -like 'fr*') { return 'fr-FR' }
+        if ($uiCulture -like 'ja*') { return 'ja-JP' }
+        if ($uiCulture -like 'zh*') { return 'zh-CN' }
+        if ($uiCulture -like 'en*') { return 'en-US' }
+    } catch {}
+    return 'en-US'
+}
+
+function Get-CloudCartridgeLocale {
+    [CmdletBinding()]
+    param(
+        [string]$Language = 'auto',
+        [string]$LocalesRoot = (Join-Path $PSScriptRoot 'locales')
+    )
+
+    $resolved = Resolve-CloudCartridgeLanguage -ConfiguredLanguage $Language
+    $dict = @{}
+    foreach ($candidate in @('en-US', 'pt-BR', $resolved)) {
+        $file = Join-Path $LocalesRoot "$candidate.json"
+        if (Test-Path -LiteralPath $file -PathType Leaf) {
+            try {
+                $loaded = [System.IO.File]::ReadAllText($file, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+                foreach ($prop in $loaded.PSObject.Properties) {
+                    $dict[$prop.Name] = [string]$prop.Value
+                }
+            } catch {}
+        }
+    }
+    $dict['_resolved_language'] = $resolved
+    return $dict
+}
+
+function Get-CloudCartridgeText {
+    [CmdletBinding()]
+    param(
+        [hashtable]$Locale,
+        [Parameter(Mandatory = $true)][string]$Key,
+        [string]$Fallback = '',
+        [object[]]$FormatArgs = @()
+    )
+
+    $template = if ($Locale -and $Locale.ContainsKey($Key) -and -not [string]::IsNullOrEmpty($Locale[$Key])) {
+        [string]$Locale[$Key]
+    } elseif (-not [string]::IsNullOrEmpty($Fallback)) {
+        $Fallback
+    } else {
+        $Key
+    }
+    if ($FormatArgs.Count -gt 0) {
+        try { return ($template -f $FormatArgs) } catch { return $template }
+    }
+    return $template
+}
+
 Export-ModuleMember -Function @(
     'ConvertTo-CloudCartridgeUtcDateTime',
     'Get-CloudCartridgeConfig',
@@ -663,6 +739,9 @@ Export-ModuleMember -Function @(
     'Write-CloudCartridgeJsonAtomic',
     'Copy-CloudCartridgeSaveSafely',
     'Get-CloudCartridgeLocalSaveDirectories',
+    'Resolve-CloudCartridgeLanguage',
+    'Get-CloudCartridgeLocale',
+    'Get-CloudCartridgeText',
     'Set-CloudCartridgeCachePin',
     'Get-CloudCartridgeCacheCleanupPlan',
     'Test-CloudCartridgeDehydratedState',

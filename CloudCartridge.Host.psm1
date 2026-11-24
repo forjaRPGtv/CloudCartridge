@@ -239,4 +239,52 @@ function Revoke-CloudCartridgeHostProfile {
     return $profile[0]
 }
 
-Export-ModuleMember -Function @('New-CloudCartridgeHostInvite', 'Use-CloudCartridgeHostInvite', 'Confirm-CloudCartridgeRecoveryKey', 'New-CloudCartridgeHostProfile', 'Test-CloudCartridgeHostDeviceCredential', 'Get-CloudCartridgeHostProfileSummary', 'Get-CloudCartridgeHostStatus', 'New-CloudCartridgeRecoveredDevice', 'Get-CloudCartridgeAuthorizedSavePath', 'Revoke-CloudCartridgeHostProfile', 'Save-CloudCartridgeClientCredential', 'Get-CloudCartridgeClientCredential')
+function Get-CloudCartridgeActiveProfileSaveRoot {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseSavesRoot,
+        [string]$CredentialPath = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'CloudCartridge\active-profile.dpapi.json'),
+        [string]$DatabasePath = ''
+    )
+
+    if ([string]::IsNullOrWhiteSpace($CredentialPath) -or -not (Test-Path -LiteralPath $CredentialPath -PathType Leaf)) {
+        return [PSCustomObject]@{
+            authenticated = $false
+            profile_id    = $null
+            display_name  = $null
+            profile_code  = $null
+            save_root     = $BaseSavesRoot
+        }
+    }
+    try {
+        $cred = Get-CloudCartridgeClientCredential -CredentialPath $CredentialPath
+        if (-not $cred -or [string]::IsNullOrWhiteSpace($cred.profile_id)) {
+            return [PSCustomObject]@{ authenticated = $false; profile_id = $null; display_name = $null; profile_code = $null; save_root = $BaseSavesRoot }
+        }
+        $displayName = [string]$cred.profile_code
+        if (-not [string]::IsNullOrWhiteSpace($DatabasePath) -and (Test-Path -LiteralPath $DatabasePath -PathType Leaf)) {
+            $verified = Test-CloudCartridgeHostDeviceCredential -DatabasePath $DatabasePath -ProfileId ([string]$cred.profile_id) -DeviceToken ([string]$cred.device_token)
+            if (-not $verified) {
+                return [PSCustomObject]@{ authenticated = $false; profile_id = $null; display_name = $null; profile_code = $null; save_root = $BaseSavesRoot }
+            }
+            $summary = Get-CloudCartridgeHostProfileSummary -DatabasePath $DatabasePath -ProfileId ([string]$cred.profile_id)
+            if ($summary -and $summary.display_name) { $displayName = [string]$summary.display_name }
+        }
+        $profilesRoot = Join-Path $BaseSavesRoot 'profiles'
+        $userRoot = Join-Path $profilesRoot ([string]$cred.profile_id)
+        if (-not (Test-CloudCartridgePathWithinRoot -Path $userRoot -Root $BaseSavesRoot)) {
+            throw 'Caminho de perfil fora da raiz de saves.'
+        }
+        return [PSCustomObject]@{
+            authenticated = $true
+            profile_id    = [string]$cred.profile_id
+            display_name  = $displayName
+            profile_code  = [string]$cred.profile_code
+            save_root     = $userRoot
+        }
+    } catch {
+        return [PSCustomObject]@{ authenticated = $false; profile_id = $null; display_name = $null; profile_code = $null; save_root = $BaseSavesRoot }
+    }
+}
+
+Export-ModuleMember -Function @('New-CloudCartridgeHostInvite', 'Use-CloudCartridgeHostInvite', 'Confirm-CloudCartridgeRecoveryKey', 'New-CloudCartridgeHostProfile', 'Test-CloudCartridgeHostDeviceCredential', 'Get-CloudCartridgeHostProfileSummary', 'Get-CloudCartridgeHostStatus', 'New-CloudCartridgeRecoveredDevice', 'Get-CloudCartridgeAuthorizedSavePath', 'Revoke-CloudCartridgeHostProfile', 'Save-CloudCartridgeClientCredential', 'Get-CloudCartridgeClientCredential', 'Get-CloudCartridgeActiveProfileSaveRoot')

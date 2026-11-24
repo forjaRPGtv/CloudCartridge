@@ -9,6 +9,7 @@ param(
     [ValidateSet('doctor', 'detect', 'saves', 'purge', 'playlists', 'thumbnails')]
     [string]$View,
     [string]$ConfigPath = '',
+    [string]$Language = '',
     [switch]$NoPause,
     [switch]$Ascii,
     [switch]$NoColor
@@ -34,12 +35,17 @@ if (Test-Path -LiteralPath $sgPath -PathType Leaf) {
 }
 
 $config = Get-CloudCartridgeConfig -ConfigPath $ConfigPath
+$effectiveLang = if (-not [string]::IsNullOrWhiteSpace($Language)) { $Language } else { [string]$config.language }
+$locale = Get-CloudCartridgeLocale -Language $effectiveLang -LocalesRoot (Join-Path $scriptDir 'locales')
+function T ([string]$Key, [string]$Fallback = '') {
+    return Get-CloudCartridgeText -Locale $locale -Key $Key -Fallback $Fallback
+}
 $cliPath = Join-Path $scriptDir 'CloudCartridge.ps1'
 $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 
 if ($script:IsInteractive) {
     try {
-        $host.UI.RawUI.WindowTitle = "CloudCartridge — $($View.ToUpperInvariant())"
+        $host.UI.RawUI.WindowTitle = "CloudCartridge - $($View.ToUpperInvariant())"
         if ($host.UI.RawUI.WindowSize.Width -lt 88) {
             $maxW = $host.UI.RawUI.MaxWindowSize.Width
             $targetW = if ($maxW -gt 0) { [math]::Min(90, $maxW) } else { 90 }
@@ -131,9 +137,9 @@ function Invoke-CliJson ([string[]]$CliArgs) {
 switch ($View) {
     'doctor' {
         $doc = Invoke-CliJson @('doctor')
-        Draw-CardTop 'CLOUDCARTRIDGE :: DIAGNOSTICO GERAL' Cyan
+        Draw-CardTop (T 'view_doctor_title' 'CLOUDCARTRIDGE :: DIAGNOSTICO GERAL') Cyan
         $okStatus = ($doc.status -eq 'ok')
-        Draw-CardRow 'Status Geral' $(if ($okStatus) { '[OK] TUDO PRONTO PARA JOGAR' } else { '[ATENCAO] HA ITENS PARA REVISAR' }) $(if ($okStatus) { 'Green' } else { 'Yellow' })
+        Draw-CardRow 'Status' $(if ($okStatus) { T 'view_status_ok' '[OK] TUDO PRONTO PARA JOGAR' } else { T 'view_status_warn' '[ATENCAO] HA ITENS PARA REVISAR' }) $(if ($okStatus) { 'Green' } else { 'Yellow' })
         Draw-CardDivider
         Draw-CardRow 'Pasta de Jogos' $(if ($doc.library.exists) { "[OK] Conectada ($($doc.library.path))" } else { "[AUSENTE] $($doc.library.path)" }) $(if ($doc.library.exists) { 'Green' } else { 'Red' })
         Draw-CardRow 'RetroArch' $(if ($doc.retroarch.state -eq 'detected') { "[OK] Encontrado ($($doc.retroarch.path))" } else { '[AUSENTE] Nao localizado' }) $(if ($doc.retroarch.state -eq 'detected') { 'Green' } else { 'Yellow' })
@@ -144,7 +150,7 @@ switch ($View) {
         Draw-CardRow 'Saves na Nuvem' $(if ($doc.config.cloud_save_sync) { '[OK] Protecao ativa (Save Guardian 3-vias)' } else { 'Desativado na configuracao' }) $(if ($doc.config.cloud_save_sync) { 'Green' } else { 'Gray' })
         Draw-CardDivider
         if (@($doc.issues).Count -eq 0) {
-            Draw-CardLine '[OK] Nenhum problema encontrado. Voce pode abrir o RetroArch normalmente!' Green
+            Draw-CardLine (T 'view_no_issues' '[OK] Nenhum problema encontrado. Voce pode abrir o RetroArch normalmente!') Green
         } else {
             Draw-CardLine 'Avisos encontrados:' Yellow
             foreach ($iss in @($doc.issues)) {
@@ -156,7 +162,7 @@ switch ($View) {
 
     'detect' {
         $det = Invoke-CliJson @('detect', '--refresh')
-        Draw-CardTop 'CLOUDCARTRIDGE :: EMULADORES E NUCLEOS DETECTADOS' Cyan
+        Draw-CardTop (T 'view_detect_title' 'CLOUDCARTRIDGE :: EMULADORES E NUCLEOS DETECTADOS') Cyan
         Draw-CardLine 'EMULADORES STANDALONE (fora do RetroArch):' Yellow
         Draw-CardDivider
         foreach ($emu in @($det.emulators)) {
@@ -311,6 +317,6 @@ switch ($View) {
 }
 
 if (-not $NoPause -and $script:IsInteractive) {
-    Out-Ui "`nPressione qualquer tecla para fechar..." Gray
+    Out-Ui ("`n" + (T 'view_press_key' 'Pressione qualquer tecla para fechar...')) Gray
     [void][System.Console]::ReadKey($true)
 }

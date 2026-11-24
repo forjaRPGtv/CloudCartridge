@@ -16,15 +16,29 @@ $scriptDir = $PSScriptRoot
 $configFile = Join-Path $scriptDir "config.json"
 $modulePath = Join-Path $scriptDir 'CloudCartridge.Core.psm1'
 $saveGuardianPath = Join-Path $scriptDir 'CloudCartridge.SaveGuardian.psm1'
+$hostModulePath = Join-Path $scriptDir 'CloudCartridge.Host.psm1'
 Import-Module $modulePath -Force
 if (Test-Path -LiteralPath $saveGuardianPath -PathType Leaf) {
     Import-Module $saveGuardianPath -Force
+}
+if (Test-Path -LiteralPath $hostModulePath -PathType Leaf) {
+    Import-Module $hostModulePath -Force
 }
 $config = Get-CloudCartridgeConfig -ConfigPath $configFile
 
 $baseDir = $config.local_roms_path
 $gDrivePath = $config.google_drive_roms_path
 $cloudSavesDir = if ($gDrivePath) { Join-Path $gDrivePath '_RA_SAVES' } else { '' }
+if ($cloudSavesDir -and (Get-Command 'Get-CloudCartridgeActiveProfileSaveRoot' -ErrorAction SilentlyContinue)) {
+    $betaDbPath = Join-Path $cloudSavesDir '_beta_profiles.json'
+    $activeProf = Get-CloudCartridgeActiveProfileSaveRoot -BaseSavesRoot $cloudSavesDir -DatabasePath $betaDbPath
+    if ($activeProf.authenticated -and $activeProf.save_root) {
+        $cloudSavesDir = $activeProf.save_root
+        if (-not (Test-Path -LiteralPath $cloudSavesDir)) {
+            try { New-Item -ItemType Directory -Path $cloudSavesDir -Force | Out-Null } catch {}
+        }
+    }
+}
 $retentionDays = if ($config.cleanup_enabled -and $null -ne $config.retention_days) { [int]$config.retention_days } else { 0 }
 $registryFile = Join-Path $baseDir '.cache_registry.json'
 $coreMappingFile = Join-Path $scriptDir "core_mapping.json"

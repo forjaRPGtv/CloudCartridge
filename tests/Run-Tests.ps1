@@ -1124,6 +1124,57 @@ try {
         }
     }
 
+    Invoke-Test 'Global i18n locales have full key parity and valid language selection' {
+        $localesDir = Join-Path $repoRoot 'locales'
+        $expectedLangs = @('pt-BR', 'en-US', 'es-ES', 'fr-FR', 'ja-JP', 'zh-CN')
+        $baseObj = [System.IO.File]::ReadAllText((Join-Path $localesDir 'pt-BR.json'), [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        $baseKeys = @($baseObj.PSObject.Properties.Name | Sort-Object)
+        Assert-True ($baseKeys.Count -ge 40) 'pt-BR.json possui poucas chaves de traducao.'
+
+        foreach ($lang in $expectedLangs) {
+            $lPath = Join-Path $localesDir "$lang.json"
+            Assert-True (Test-Path -LiteralPath $lPath -PathType Leaf) "Arquivo de idioma ausente: $lang.json"
+            $lObj = [System.IO.File]::ReadAllText($lPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+            $lKeys = @($lObj.PSObject.Properties.Name | Sort-Object)
+            Assert-True (($lKeys -join ',') -eq ($baseKeys -join ',')) "Chaves divergentes em $lang.json."
+        }
+
+        $langCfgPath = Join-Path $tempRoot 'i18n\config.json'
+        $savedJa = Update-CloudCartridgeConfig -ConfigPath $langCfgPath -Values @{ language = 'ja-JP' }
+        Assert-True ($savedJa.language -eq 'ja-JP') 'Idioma ja-JP nao foi salvo.'
+        $badLangRejected = $false
+        try { Update-CloudCartridgeConfig -ConfigPath $langCfgPath -Values @{ language = 'xx-XX' } -DryRun | Out-Null } catch { $badLangRejected = $true }
+        Assert-True $badLangRejected 'Idioma invalido xx-XX foi aceito.'
+
+        $enLocale = Get-CloudCartridgeLocale -Language 'en-US' -LocalesRoot $localesDir
+        Assert-True ((Get-CloudCartridgeText -Locale $enLocale -Key 'view_status_ok') -eq '[OK] ALL READY TO PLAY') 'Traducao en-US incorreta.'
+        $enViewOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'CloudCartridge.TrayViews.ps1') -View doctor -Language en-US -NoPause -Ascii -NoColor 2>&1
+        Assert-True ($LASTEXITCODE -eq 0 -and (($enViewOut -join "`n") -match 'SYSTEM DIAGNOSTICS')) 'TrayViews em en-US nao aplicou traducao.'
+    }
+
+    Invoke-Test 'Beta Login isolates per-user save folder with DPAPI credential' {
+        $betaRoot = Join-Path $tempRoot 'beta-login'
+        $betaSaves = Join-Path $betaRoot '_RA_SAVES'
+        New-Item -ItemType Directory -Path $betaSaves -Force | Out-Null
+        $betaDb = Join-Path $betaSaves '_beta_profiles.json'
+        $betaCred = Join-Path $betaRoot 'active-profile.dpapi.json'
+
+        $unauth = Get-CloudCartridgeActiveProfileSaveRoot -BaseSavesRoot $betaSaves -CredentialPath $betaCred -DatabasePath $betaDb
+        Assert-True (-not $unauth.authenticated -and $unauth.save_root -eq $betaSaves) 'Sem login deveria manter raiz padrao.'
+
+        $prof = New-CloudCartridgeHostProfile -DatabasePath $betaDb -DataRoot $betaSaves -DisplayName 'BetaTester'
+        $null = Save-CloudCartridgeClientCredential `
+            -CredentialPath $betaCred `
+            -ProfileId $prof.profile_id `
+            -ProfileCode $prof.profile_code `
+            -DeviceToken $prof.device_token `
+            -RecoveryKey $prof.recovery_key
+        $auth = Get-CloudCartridgeActiveProfileSaveRoot -BaseSavesRoot $betaSaves -CredentialPath $betaCred -DatabasePath $betaDb
+        Assert-True ($auth.authenticated -and $auth.profile_id -eq $prof.profile_id -and $auth.display_name -eq 'BetaTester') 'Perfil autenticado nao foi resolvido.'
+        $expectedUserRoot = Join-Path (Join-Path $betaSaves 'profiles') $prof.profile_id
+        Assert-True ($auth.save_root -eq $expectedUserRoot) 'Pasta isolada de saves do perfil incorreta.'
+    }
+
     Invoke-Test 'CLI doctor emits versioned JSON' {
         $doctorRoot = Join-Path $tempRoot 'doctor-missing-drive'
         New-Item -ItemType Directory -Path $doctorRoot -Force | Out-Null

@@ -71,19 +71,33 @@ $scriptDir = $PSScriptRoot
 $configFile = Join-Path $scriptDir 'config.json'
 $modulePath = Join-Path $scriptDir 'CloudCartridge.Core.psm1'
 $saveGuardianPath = Join-Path $scriptDir 'CloudCartridge.SaveGuardian.psm1'
-$logoModulePath = Join-Path $scriptDir 'CloudCartridge.ConsoleLogos.psm1'
+$hostModulePath = Join-Path $scriptDir 'CloudCartridge.Host.psm1'
 Import-Module $modulePath -Force
 if (Test-Path -LiteralPath $saveGuardianPath -PathType Leaf) {
     Import-Module $saveGuardianPath -Force
 }
-if (Test-Path -LiteralPath $logoModulePath -PathType Leaf) {
-    Import-Module $logoModulePath -Force
+if (Test-Path -LiteralPath $hostModulePath -PathType Leaf) {
+    Import-Module $hostModulePath -Force
 }
 $config = Get-CloudCartridgeConfig -ConfigPath $configFile
+$script:Locale = Get-CloudCartridgeLocale -Language $config.language -LocalesRoot (Join-Path $scriptDir 'locales')
+function Get-UiLabel ([string]$Key, [string]$Fallback) {
+    return Get-CloudCartridgeText -Locale $script:Locale -Key $Key -Fallback $Fallback
+}
 
 $baseDir = $config.local_roms_path
 $gDrivePath = $config.google_drive_roms_path
 $cloudSavesDir = if ($gDrivePath) { Join-Path $gDrivePath '_RA_SAVES' } else { '' }
+if ($cloudSavesDir -and (Get-Command 'Get-CloudCartridgeActiveProfileSaveRoot' -ErrorAction SilentlyContinue)) {
+    $betaDbPath = Join-Path $cloudSavesDir '_beta_profiles.json'
+    $activeProf = Get-CloudCartridgeActiveProfileSaveRoot -BaseSavesRoot $cloudSavesDir -DatabasePath $betaDbPath
+    if ($activeProf.authenticated -and $activeProf.save_root) {
+        $cloudSavesDir = $activeProf.save_root
+        if (-not (Test-Path -LiteralPath $cloudSavesDir)) {
+            try { New-Item -ItemType Directory -Path $cloudSavesDir -Force | Out-Null } catch {}
+        }
+    }
+}
 $retentionDays = if ($config.cleanup_enabled -and $null -ne $config.retention_days) { [int]$config.retention_days } else { 0 }
 $registryFile = Join-Path $baseDir '.cache_registry.json'
 
@@ -626,18 +640,21 @@ function Sync-CloudSaves ([string]$gamePath) {
                         if ($result.decision -eq 'conflict') {
                             $conflictCount++
                             Write-UiText "  [CONFLITO] Ambas as versoes preservadas: $($s.Name)" -ForegroundColor Yellow
-                        } elseif ($result.decision -ne 'noop') {
+                        }
+                        elseif ($result.decision -ne 'noop') {
                             $syncedCount++
                             Write-UiText "  -> Save protegido (3-vias/$($result.decision)): $($s.Name)" -ForegroundColor Green
                         }
-                    } else {
+                    }
+                    else {
                         $result = Copy-CloudCartridgeSaveSafely -SourcePath $s.FullName -DestinationPath $destFile -DestinationRoot $cloudSavesDir
                         if ($result.status -ne 'unchanged') {
                             $syncedCount++
                             Write-UiText "  -> Save sincronizado com versao protegida: $($s.Name)" -ForegroundColor Green
                         }
                     }
-                } catch {
+                }
+                catch {
                     Write-UiText "  [AVISO] Save nao sincronizado ($($s.Name)): $($_.Exception.Message)" -ForegroundColor Yellow
                 }
             }
@@ -1001,7 +1018,7 @@ Render-DownloadProgressBlock `
     -AverageSpeedMBs 0 `
     -ElapsedSec 0 `
     -EtaSec -1 `
-    -PhaseText 'Iniciando conexao de streaming...' `
+    -PhaseText (Get-UiLabel 'dl_connecting' 'Iniciando conexao de streaming...') `
     -SpinnerChar $spinnerFrames[0] `
     -BarColor Green `
     -PhaseColor Yellow `
@@ -1078,7 +1095,7 @@ try {
             $etaSec = if ($effectiveSpeed -gt 0.01 -and $remainingMB -gt 0) { $remainingMB / $effectiveSpeed } elseif ($readTotal -ge $totalBytes) { 0.0 } else { -1.0 }
 
             $spinnerIdx = ($spinnerIdx + 1) % $spinnerFrames.Count
-            $phaseLabel = if ($readTotal -ge $totalBytes) { 'Transferencia concluida' } else { 'Transferindo arquivo...' }
+            $phaseLabel = if ($readTotal -ge $totalBytes) { Get-UiLabel 'dl_done_transfer' 'Transferencia concluida' } else { Get-UiLabel 'dl_transferring' 'Transferindo arquivo...' }
 
             if ($script:IsInteractive -and $progressAnchorTop -ge 0) {
                 try {
@@ -1126,7 +1143,7 @@ try {
             -AverageSpeedMBs $finalAvgSpeed `
             -ElapsedSec $finalElapsed `
             -EtaSec 0 `
-            -PhaseText 'Validando integridade (SHA-256)...' `
+            -PhaseText (Get-UiLabel 'dl_validating' 'Validando integridade (SHA-256)...') `
             -SpinnerChar '*' `
             -BarColor Cyan `
             -PhaseColor Cyan `
@@ -1202,7 +1219,7 @@ if ($script:IsInteractive -and $progressAnchorTop -ge 0) {
         -AverageSpeedMBs $doneAvgSpeed `
         -ElapsedSec $doneElapsed `
         -EtaSec 0 `
-        -PhaseText 'Concluido e verificado (SHA-256 OK)' `
+        -PhaseText (Get-UiLabel 'dl_verified' 'Concluido e verificado (SHA-256 OK)') `
         -SpinnerChar 'OK' `
         -BarColor Green `
         -PhaseColor Green `

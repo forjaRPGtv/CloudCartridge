@@ -25,12 +25,14 @@ $menuDefinition = @(
     @{ Id = 'retention_policy'; Group = 'cache';      Label = 'Retencao do Cache (3/7/14/30/Off)' },
     @{ Id = 'saves';            Group = 'saves';      Label = 'Diagnosticar Saves (Save Doctor)' },
     @{ Id = 'saves_dir';        Group = 'saves';      Label = 'Abrir Pasta de Saves' },
+    @{ Id = 'login_beta';       Group = 'saves';      Label = 'Login / Perfil de Saves (BETA)' },
     @{ Id = 'detect_emulators'; Group = 'emulators';  Label = 'Detectar Emuladores e Nucleos Agora' },
     @{ Id = 'manual_emulator';  Group = 'emulators';  Label = 'Apontar Emulador Manualmente...' },
     @{ Id = 'playlists_preview';Group = 'emulators';  Label = 'Sincronizar Playlists (Previa)' },
     @{ Id = 'thumbs_preview';   Group = 'emulators';  Label = 'Reparar Capas Ausentes (Previa)' },
     @{ Id = 'popout_corner';    Group = 'popout';     Label = 'Canto do Popout (4 cantos)' },
     @{ Id = 'popout_complete';  Group = 'popout';     Label = 'Ao Concluir Download (Minimizar/Fechar)' },
+    @{ Id = 'language';         Group = 'popout';     Label = 'Idioma / Language (Auto/pt-BR/en-US/es-ES/fr-FR/ja-JP/zh-CN)' },
     @{ Id = 'doctor';           Group = 'quick';      Label = 'Diagnostico Completo (Doctor)' },
     @{ Id = 'host_monitor';     Group = 'quick';      Label = 'Monitor do Host' },
     @{ Id = 'launcher';         Group = 'quick';      Label = 'Jogar (Launcher no Terminal)' },
@@ -210,6 +212,10 @@ try {
         if ($targetDir) { Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$targetDir`"" }
     })
     $null = $smSaves.DropDownItems.Add($miSavesDir)
+
+    $miLoginBeta = New-Object System.Windows.Forms.ToolStripMenuItem('Login / Perfil de Saves (BETA)')
+    $miLoginBeta.Add_Click({ Start-ScriptTerminal -ScriptName 'CloudCartridge.Login.ps1' })
+    $null = $smSaves.DropDownItems.Add($miLoginBeta)
     $null = $menu.Items.Add($smSaves)
 
     # --- SUBMENU: EMULADORES & BIBLIOTECA ---
@@ -292,6 +298,34 @@ try {
     $null = $smPopout.DropDownItems.Add($smComplete)
     $null = $menu.Items.Add($smPopout)
 
+    # --- SUBMENU: IDIOMA / LANGUAGE ---
+    $smLang = New-Object System.Windows.Forms.ToolStripMenuItem('Idioma / Language')
+    $langItems = @{}
+    foreach ($lOpt in @(
+        @{ Key = 'auto';  Label = 'Automatico (Windows)' },
+        @{ Key = 'pt-BR'; Label = 'Portugues (Brasil)' },
+        @{ Key = 'en-US'; Label = 'English' },
+        @{ Key = 'es-ES'; Label = 'Espanol' },
+        @{ Key = 'fr-FR'; Label = 'Francais' },
+        @{ Key = 'ja-JP'; Label = ([string][char]0x65E5 + [char]0x672C + [char]0x8A9E + ' (Japanese)') },
+        @{ Key = 'zh-CN'; Label = ([string][char]0x7B80 + [char]0x4F53 + [char]0x4E2D + [char]0x6587 + ' (Chinese)') }
+    )) {
+        $miL = New-Object System.Windows.Forms.ToolStripMenuItem($lOpt.Label)
+        $miL.Tag = $lOpt
+        $miL.Add_Click({
+            param($s, $e)
+            $chosenLang = $s.Tag
+            Backup-FileBeforeEdit $ConfigPath
+            $script:config = Update-CloudCartridgeConfig -ConfigPath $ConfigPath -Values @{ language = $chosenLang.Key }
+            $loc = Get-CloudCartridgeLocale -Language $script:config.language -LocalesRoot (Join-Path $scriptDir 'locales')
+            & $applyTrayLocale $loc
+            Show-TrayToast 'CloudCartridge' (Get-CloudCartridgeText -Locale $loc -Key 'toast_lang_changed' -Fallback "Language: {0}" -FormatArgs @($chosenLang.Label))
+        })
+        $langItems[$lOpt.Key] = $miL
+        $null = $smLang.DropDownItems.Add($miL)
+    }
+    $null = $menu.Items.Add($smLang)
+
     $null = $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 
     # --- ACESSO RAPIDO ---
@@ -326,14 +360,60 @@ try {
     })
     $null = $menu.Items.Add($miExit)
 
-    # Sincronizar marcacoes Checked sempre que o menu abrir
+    $applyTrayLocale = {
+        param([hashtable]$loc)
+        $escAmp = { param([string]$v) return $v.Replace('&', '&&') }
+        $trayIcon.Text = (Get-CloudCartridgeText -Locale $loc -Key 'tray_tooltip' -Fallback 'CloudCartridge').Substring(0, [math]::Min(63, (Get-CloudCartridgeText -Locale $loc -Key 'tray_tooltip' -Fallback 'CloudCartridge').Length))
+        $header.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_header' -Fallback 'CloudCartridge'
+        $smCache.Text = & $escAmp (Get-CloudCartridgeText -Locale $loc -Key 'tray_cache_group' -Fallback 'Jogos & Cache')
+        $miTelemetry.Text = & $escAmp (Get-CloudCartridgeText -Locale $loc -Key 'tray_telemetry' -Fallback 'Ver Jogos em Cache & Telemetria')
+        $miPurge.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_purge' -Fallback 'Limpar Jogos Expirados Agora'
+        $smRetention.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_retention' -Fallback 'Retencao do Cache'
+        $retentionItems['3'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_ret_3' -Fallback '3 dias'
+        $retentionItems['7'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_ret_7' -Fallback '7 dias'
+        $retentionItems['14'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_ret_14' -Fallback '14 dias'
+        $retentionItems['30'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_ret_30' -Fallback '30 dias'
+        $retentionItems['off'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_ret_off' -Fallback 'Off'
+        $smSaves.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_saves_group' -Fallback 'Saves (Save Guardian)'
+        $miSaves.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_saves_doctor' -Fallback 'Diagnosticar Saves (Save Doctor)'
+        $miSavesDir.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_saves_dir' -Fallback 'Abrir Pasta de Saves'
+        $smEmulators.Text = & $escAmp (Get-CloudCartridgeText -Locale $loc -Key 'tray_emulators_group' -Fallback 'Emuladores & Biblioteca')
+        $miDetect.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_detect' -Fallback 'Detectar Emuladores e Nucleos Agora'
+        $smManualEmu.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_manual_emu' -Fallback 'Apontar Emulador Manualmente...'
+        $miPlaylists.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_playlists' -Fallback 'Sincronizar Playlists (Previa)'
+        $miThumbs.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_thumbs' -Fallback 'Reparar Capas Ausentes (Previa)'
+        $smPopout.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_popout_group' -Fallback 'Preferencias do Popout'
+        $smCorner.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_corner' -Fallback 'Canto da Tela'
+        $cornerItems['bottom-left'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_corner_bl' -Fallback 'Inferior Esquerdo'
+        $cornerItems['bottom-right'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_corner_br' -Fallback 'Inferior Direito'
+        $cornerItems['top-left'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_corner_tl' -Fallback 'Superior Esquerdo'
+        $cornerItems['top-right'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_corner_tr' -Fallback 'Superior Direito'
+        $smComplete.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_complete' -Fallback 'Ao Concluir Download'
+        $miMin.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_complete_min' -Fallback 'Minimizar'
+        $miClose.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_complete_close' -Fallback 'Fechar Automaticamente'
+        $smLang.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_language' -Fallback 'Idioma / Language'
+        $langItems['auto'].Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_lang_auto' -Fallback 'Automatico (Windows)'
+        $miLauncher.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_launcher' -Fallback 'Jogar (Launcher)'
+        $miRetroArch.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_retroarch' -Fallback 'Abrir RetroArch'
+        $miDoctor.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_doctor' -Fallback 'Diagnostico Completo (Doctor)'
+        $miHostMonitor.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_host_monitor' -Fallback 'Monitor do Host'
+        $miExit.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_exit' -Fallback 'Sair da Bandeja'
+    }
+
+    & $applyTrayLocale (Get-CloudCartridgeLocale -Language $script:config.language -LocalesRoot (Join-Path $scriptDir 'locales'))
+
+    # Sincronizar marcacoes Checked e idioma sempre que o menu abrir
     $menu.Add_Opening({
         try {
             $script:config = Get-CloudCartridgeConfig -ConfigPath $ConfigPath
+            $loc = Get-CloudCartridgeLocale -Language $script:config.language -LocalesRoot (Join-Path $scriptDir 'locales')
+            & $applyTrayLocale $loc
             $curRet = if (-not $script:config.cleanup_enabled -or $null -eq $script:config.retention_days) { 'off' } else { [string]$script:config.retention_days }
             foreach ($k in $retentionItems.Keys) { $retentionItems[$k].Checked = ($k -eq $curRet) }
             $curCorner = [string]$script:config.popout_corner
             foreach ($k in $cornerItems.Keys) { $cornerItems[$k].Checked = ($k -eq $curCorner) }
+            $curLang = [string]$script:config.language
+            foreach ($k in $langItems.Keys) { $langItems[$k].Checked = ($k -ieq $curLang) }
             $miMin.Checked = (-not [bool]$script:config.popout_close_on_complete)
             $miClose.Checked = ([bool]$script:config.popout_close_on_complete)
         } catch {}

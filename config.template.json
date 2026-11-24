@@ -9,5 +9,6 @@
     "enable_multi_disc_prefetch": true,
     "enable_telemetry_hud": true,
     "popout_corner": "bottom-left",
-    "popout_close_on_complete": false
+    "popout_close_on_complete": false,
+    "language": "auto"
 }
