@@ -31,6 +31,8 @@ function Get-CloudCartridgeConfig {
         enable_multi_disc_prefetch = $true
         enable_telemetry_hud       = $true
         max_concurrent_downloads   = 3
+        popout_corner              = 'bottom-left'
+        popout_close_on_complete   = $false
     }
 
     if (Test-Path -LiteralPath $ConfigPath) {
@@ -60,6 +62,13 @@ function Get-CloudCartridgeConfig {
     if ($maxDownloads -lt 1 -or $maxDownloads -gt 16) {
         throw 'max_concurrent_downloads deve estar entre 1 e 16.'
     }
+    $validCorners = @('bottom-left', 'bottom-right', 'top-left', 'top-right')
+    $corner = ([string]$defaults.popout_corner).Trim().ToLowerInvariant()
+    if ($validCorners -notcontains $corner) {
+        throw "popout_corner deve ser um de: $($validCorners -join ', ')."
+    }
+    $defaults.popout_corner = $corner
+    $defaults.popout_close_on_complete = [bool]$defaults.popout_close_on_complete
 
     return [PSCustomObject]$defaults
 }
@@ -590,6 +599,61 @@ function Enter-CloudCartridgeDownloadJob {
     }
 }
 
+function Get-CloudCartridgeLocalSaveDirectories {
+    [CmdletBinding()]
+    param(
+        [string]$RetroArchPath = '',
+        [string]$LocalRomsPath = ''
+    )
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($RetroArchPath)) {
+        try {
+            $raDir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($RetroArchPath))
+            $raCfg = Join-Path $raDir 'retroarch.cfg'
+            $saveDir = Join-Path $raDir 'saves'
+            $stateDir = Join-Path $raDir 'states'
+            if (Test-Path -LiteralPath $raCfg -PathType Leaf) {
+                $cfgContent = Get-Content -LiteralPath $raCfg -Encoding UTF8 -ErrorAction SilentlyContinue
+                foreach ($line in $cfgContent) {
+                    if ($line -match '^\s*(savefile_directory|savestate_directory)\s*=\s*"([^"]*)"') {
+                        $key = $matches[1]
+                        $val = $matches[2].Trim()
+                        if (-not [string]::IsNullOrWhiteSpace($val) -and $val -ne 'default') {
+                            $resolved = if ($val -like ':\*' -or $val -like ':/*') {
+                                Join-Path $raDir ($val.Substring(2).Replace('/', '\'))
+                            } elseif ([System.IO.Path]::IsPathRooted($val)) {
+                                $val.Replace('/', '\')
+                            } else {
+                                Join-Path $raDir ($val.Replace('/', '\'))
+                            }
+                            if ($key -eq 'savefile_directory') { $saveDir = $resolved } else { $stateDir = $resolved }
+                        }
+                    }
+                }
+            }
+            $candidates.Add($saveDir)
+            $candidates.Add($stateDir)
+        } catch {}
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($LocalRomsPath)) {
+        $candidates.Add((Join-Path $LocalRomsPath '_RA_SAVES'))
+    }
+
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $result = New-Object System.Collections.Generic.List[string]
+    foreach ($dir in $candidates) {
+        if (-not [string]::IsNullOrWhiteSpace($dir)) {
+            $norm = $dir.TrimEnd('\', '/')
+            if ($seen.Add($norm)) {
+                $result.Add($norm)
+            }
+        }
+    }
+    return @($result)
+}
+
 Export-ModuleMember -Function @(
     'ConvertTo-CloudCartridgeUtcDateTime',
     'Get-CloudCartridgeConfig',
@@ -598,6 +662,7 @@ Export-ModuleMember -Function @(
     'Test-CloudCartridgePathWithinRoot',
     'Write-CloudCartridgeJsonAtomic',
     'Copy-CloudCartridgeSaveSafely',
+    'Get-CloudCartridgeLocalSaveDirectories',
     'Set-CloudCartridgeCachePin',
     'Get-CloudCartridgeCacheCleanupPlan',
     'Test-CloudCartridgeDehydratedState',

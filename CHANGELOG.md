@@ -4,8 +4,18 @@ As mudanças relevantes do CloudCartridge são registradas neste arquivo. O proj
 
 ## Não publicado
 
+### Adicionado
+
+- Modo popout wireframe compacto (`-Popout`) com tamanho fixo (`66x9`), ancoragem configurável (`popout_corner`), opção `popout_close_on_complete` e Always-on-Top via `conhost.exe` durante o download.
+- Monitor silencioso no logon do Windows (`Setup_Background_Watcher.ps1` e `Instalar_Monitor_Segundo_Plano.cmd`) com tarefa agendada por usuário e trava de instância única (`Mutex`).
+- Resolução dinâmica de diretórios de saves/states a partir do `retroarch.cfg` (`Get-CloudCartridgeLocalSaveDirectories`).
+
 ### Corrigido
 
+- Barra de download da telemetria migrada de coordenadas fixas para âncoras dinâmicas, eliminando sobrescrita de linhas, quebra de texto e rolagem indevida.
+- Watcher migrado de `Register-ObjectEvent` para monitoramento robusto por assinatura de arquivo com suporte a caminhos `.zip#rom` e `content_history_path` do `retroarch.cfg`.
+- Removido `-LaunchAfter:$false` incompatível com `powershell.exe -File` no PowerShell 5.1 e corrigido `$PSScriptRoot` nos parâmetros padrão do Watcher.
+- `Abrir_RetroArch_com_Telemetria.cmd` agora preserva o monitor silencioso em segundo plano ao fechar o RetroArch.
 - Diagnóstico em máquinas sem a unidade `Z:` agora informa a raiz ausente sem encerrar com erro.
 - Datas persistidas em JSON são normalizadas em UTC entre Windows PowerShell 5.1 e PowerShell 7, independentemente da cultura do sistema.
 - Teste do listener tolera a inicialização mais lenta de runners limpos sem reduzir a validação do endpoint.

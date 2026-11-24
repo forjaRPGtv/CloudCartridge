@@ -956,6 +956,133 @@ try {
         Assert-True ($downloadJournal.jobs[0].content_sha256 -eq $expectedHash) 'Journal isolado nao persistiu o SHA-256.'
     }
 
+    Invoke-Test 'Telemetry download HUD uses dynamic anchors and prevents line wrapping' {
+        $telemetrySource = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Telemetry.ps1') -Raw -Encoding UTF8
+        Assert-True ($telemetrySource -notmatch 'Set-TelemetryCursor\s+-left\s+0\s+-top\s+(9|10|11|12|13)\b') 'Telemetria ainda usa linhas fixas de cursor.'
+        Assert-True ($telemetrySource -match '\$progressAnchorTop' -and $telemetrySource -match '\$footerAnchorTop') 'Telemetria nao usa ancoras dinamicas de cursor.'
+
+        $uiRoot = Join-Path $tempRoot 'telemetry-ui-fixture'
+        $uiLibrary = Join-Path $uiRoot 'library'
+        $uiSystem = Join-Path $uiLibrary 'Sony - PlayStation'
+        New-Item -ItemType Directory -Path $uiSystem -Force | Out-Null
+        foreach ($name in @('CloudCartridge.Core.psm1', 'CloudROM_Telemetry.ps1')) {
+            Copy-Item -LiteralPath (Join-Path $repoRoot $name) -Destination $uiRoot
+        }
+        $uiConfig = [PSCustomObject]@{
+            google_drive_roms_path     = ''
+            local_roms_path            = $uiLibrary
+            retroarch_path             = (Join-Path $uiRoot 'missing-retroarch.exe')
+            retention_days             = 3
+            cleanup_enabled            = $true
+            enable_cloud_save_sync     = $false
+            enable_multi_disc_prefetch = $false
+            enable_telemetry_hud       = $true
+            max_concurrent_downloads   = 3
+        }
+        Write-CloudCartridgeJsonAtomic -InputObject $uiConfig -Path (Join-Path $uiRoot 'config.json')
+
+        $longGameName = 'Final Fantasy VII - International Collector Ultimate Edition Extended Director Cut (USA, Europe) (Rev 2) (Disc 1).chd'
+        $longGamePath = Join-Path $uiSystem $longGameName
+        [System.IO.File]::WriteAllBytes($longGamePath, [byte[]](10, 20, 30, 40, 50, 60, 70, 80))
+
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $uiOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $uiRoot 'CloudROM_Telemetry.ps1') -FilePath $longGamePath -NoWaitAfter -AlwaysOnTop -Ascii -NoColor 2>&1
+        $uiExitCode = $LASTEXITCODE
+        $popoutOutput = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $uiRoot 'CloudROM_Telemetry.ps1') -FilePath $longGamePath -NoWaitAfter -AlwaysOnTop -Popout -Ascii -NoColor 2>&1
+        $popoutExitCode = $LASTEXITCODE
+        $ErrorActionPreference = $previousPreference
+        Assert-True ($uiExitCode -eq 0) "Renderizacao da Telemetria falhou: $($uiOutput -join ' ')"
+        Assert-True ($popoutExitCode -eq 0) "Renderizacao do Popout falhou: $($popoutOutput -join ' ')"
+
+        $boxLines = @($uiOutput | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^(\+|\|)' })
+        Assert-True ($boxLines.Count -ge 10) "Card da barra de download nao foi renderizado corretamente ($($boxLines.Count) linhas)."
+        foreach ($line in $boxLines) {
+            Assert-True ($line.Length -eq 88) "Linha do card desalinhada (largura $($line.Length) != 88): $line"
+        }
+
+        $popoutLines = @($popoutOutput | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^(\+|\|)' })
+        Assert-True ($popoutLines.Count -eq 8) "Card popout wireframe deveria ter 8 linhas (obtido: $($popoutLines.Count))."
+        foreach ($line in $popoutLines) {
+            Assert-True ($line.Length -eq 64) "Linha do popout desalinhada (largura $($line.Length) != 64): $line"
+        }
+
+        $launcherSource = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Launcher.ps1') -Raw -Encoding UTF8
+        $watcherSource = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Watcher.ps1') -Raw -Encoding UTF8
+        Assert-True ($launcherSource -match '-NoWaitAfter' -and $launcherSource -match '-AlwaysOnTop' -and $launcherSource -match '-Popout') 'Launcher nao usa fluxo baixar-primeiro com popout.'
+        Assert-True ($launcherSource -notmatch '-LaunchAfter:\$false') 'Launcher passa -LaunchAfter:$false invalido para powershell.exe -File.'
+        Assert-True ($watcherSource -match '-AlwaysOnTop' -and $watcherSource -match '-Popout') 'Watcher nao ativa modo popout na telemetria.'
+        Assert-True ($watcherSource -notmatch '-LaunchAfter:') 'Watcher passa -LaunchAfter:$false invalido para powershell.exe -File.'
+        Assert-True ($watcherSource -match 'System\.Threading\.Mutex') 'Watcher nao usa Mutex de instancia unica.'
+        Assert-True ($watcherSource -notmatch 'Register-ObjectEvent') 'Watcher ainda usa Register-ObjectEvent com escopo isolado.'
+    }
+
+    Invoke-Test 'Watcher background mode runs cleanly in isolated fixture and setup previews safely' {
+        $watchRoot = Join-Path $tempRoot 'watcher-bg-fixture'
+        $watchLib = Join-Path $watchRoot 'library'
+        $watchRaDir = Join-Path $watchRoot 'retroarch'
+        $watchHistoryDir = Join-Path $watchRaDir 'playlists\builtin'
+        New-Item -ItemType Directory -Path $watchLib, $watchHistoryDir -Force | Out-Null
+        foreach ($name in @('CloudCartridge.Core.psm1', 'CloudROM_Watcher.ps1', 'Setup_Background_Watcher.ps1')) {
+            Copy-Item -LiteralPath (Join-Path $repoRoot $name) -Destination $watchRoot
+        }
+        [System.IO.File]::WriteAllText((Join-Path $watchRaDir 'retroarch.cfg'), 'content_history_path = ":\playlists\builtin\content_history.lpl"', [System.Text.Encoding]::UTF8)
+        [System.IO.File]::WriteAllText((Join-Path $watchHistoryDir 'content_history.lpl'), '{"version":"1.5","items":[]}', [System.Text.Encoding]::UTF8)
+
+        $watchConfig = [PSCustomObject]@{
+            google_drive_roms_path     = ''
+            local_roms_path            = $watchLib
+            retroarch_path             = (Join-Path $watchRaDir 'retroarch.exe')
+            retention_days             = 3
+            cleanup_enabled            = $true
+            enable_cloud_save_sync     = $false
+            enable_multi_disc_prefetch = $false
+            enable_telemetry_hud       = $true
+            max_concurrent_downloads   = 3
+        }
+        $watchConfigPath = Join-Path $watchRoot 'config.json'
+        $watchLogPath = Join-Path $watchRoot 'watcher.log'
+        Write-CloudCartridgeJsonAtomic -InputObject $watchConfig -Path $watchConfigPath
+
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $watchOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $watchRoot 'CloudROM_Watcher.ps1') -Hidden -Once -LogPath $watchLogPath 2>&1
+        $watchExit = $LASTEXITCODE
+        $dryOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $watchRoot 'Setup_Background_Watcher.ps1') -DryRun -TaskName 'CloudCartridge-Test-DryRun' 2>&1
+        $dryExit = $LASTEXITCODE
+        $ErrorActionPreference = $previousPreference
+
+        Assert-True ($watchExit -eq 0) "Watcher em modo oculto falhou: $($watchOut -join ' ')"
+        Assert-True (Test-Path -LiteralPath $watchLogPath -PathType Leaf) 'Watcher nao gravou log estruturado.'
+        $watchLogText = Get-Content -LiteralPath $watchLogPath -Raw -Encoding UTF8
+        Assert-True ($watchLogText -match 'playlists\\builtin\\content_history\.lpl') 'Watcher nao resolveu content_history_path do retroarch.cfg.'
+        Assert-True ($dryExit -eq 0) "DryRun do Setup_Background_Watcher falhou: $($dryOut -join ' ')"
+        Assert-True ($null -eq (Get-ScheduledTask -TaskName 'CloudCartridge-Test-DryRun' -ErrorAction SilentlyContinue)) 'DryRun registrou tarefa agendada indevidamente.'
+    }
+
+    Invoke-Test 'Popout preferences validate corners and save directories avoid hardcoded paths' {
+        $prefPath = Join-Path $tempRoot 'popout-prefs\config.json'
+        $updated = Update-CloudCartridgeConfig -ConfigPath $prefPath -Values @{ popout_corner = 'bottom-right'; popout_close_on_complete = $true }
+        Assert-True ($updated.popout_corner -eq 'bottom-right' -and $updated.popout_close_on_complete -eq $true) 'Preferencias do popout nao foram salvas.'
+        $invalidCornerRejected = $false
+        try { Update-CloudCartridgeConfig -ConfigPath $prefPath -Values @{ popout_corner = 'center' } -DryRun | Out-Null } catch { $invalidCornerRejected = $true }
+        Assert-True $invalidCornerRejected 'popout_corner invalido foi aceito.'
+
+        $saveRaDir = Join-Path $tempRoot 'portable-ra-saves'
+        New-Item -ItemType Directory -Path $saveRaDir -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $saveRaDir 'retroarch.cfg'), "savefile_directory = `":\custom_saves`"`nsavestate_directory = `":\custom_states`"", [System.Text.Encoding]::UTF8)
+        $resolvedDirs = @(Get-CloudCartridgeLocalSaveDirectories -RetroArchPath (Join-Path $saveRaDir 'retroarch.exe') -LocalRomsPath (Join-Path $tempRoot 'roms'))
+        Assert-True ($resolvedDirs -contains (Join-Path $saveRaDir 'custom_saves')) 'savefile_directory do retroarch.cfg nao foi resolvido.'
+        Assert-True ($resolvedDirs -contains (Join-Path $saveRaDir 'custom_states')) 'savestate_directory do retroarch.cfg nao foi resolvido.'
+
+        $telemetrySrc = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Telemetry.ps1') -Raw -Encoding UTF8
+        $launcherSrc = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudROM_Launcher.ps1') -Raw -Encoding UTF8
+        $abrirCmd = Get-Content -LiteralPath (Join-Path $repoRoot 'Abrir_RetroArch_com_Telemetria.cmd') -Raw -Encoding UTF8
+        Assert-True ($telemetrySrc -notmatch 'C:\\RetroArch-Win64\\saves') 'Telemetria ainda tem caminho fixo de saves.'
+        Assert-True ($launcherSrc -notmatch 'C:\\RetroArch-Win64\\saves') 'Launcher ainda tem caminho fixo de saves.'
+        Assert-True ($abrirCmd -notmatch 'Stop-Process') 'Abrir_RetroArch_com_Telemetria.cmd ainda encerra o Watcher em segundo plano.'
+    }
+
     Invoke-Test 'CLI doctor emits versioned JSON' {
         $doctorRoot = Join-Path $tempRoot 'doctor-missing-drive'
         New-Item -ItemType Directory -Path $doctorRoot -Force | Out-Null

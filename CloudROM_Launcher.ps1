@@ -55,11 +55,7 @@ function Sync-CloudSaves ([string]$gamePath) {
     $gameBase = [System.IO.Path]::GetFileNameWithoutExtension($gamePath)
     $cleanGameBase = $gameBase -replace '\s*\([^\)]*\)', ''
     
-    $localSaveSources = @(
-        'C:\RetroArch-Win64\saves',
-        'C:\RetroArch-Win64\states',
-        (Join-Path $baseDir '_RA_SAVES')
-    )
+    $localSaveSources = Get-CloudCartridgeLocalSaveDirectories -RetroArchPath $retroArchExe -LocalRomsPath $baseDir
 
     $syncedCount = 0
     foreach ($source in $localSaveSources) {
@@ -121,7 +117,23 @@ function Hydrate-GameFile ([string]$filePath) {
     }
 
     if (Test-Path -LiteralPath $telemetryScript) {
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $telemetryScript -FilePath $filePath -LaunchAfter:$false
+        $conhostExe = Join-Path $env:SystemRoot 'System32\conhost.exe'
+        $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if ((Test-Path -LiteralPath $conhostExe -PathType Leaf) -and (-not [Console]::IsOutputRedirected)) {
+            $conhostArgs = @(
+                "`"$psExe`"",
+                '-NoProfile',
+                '-ExecutionPolicy', 'Bypass',
+                '-File', "`"$telemetryScript`"",
+                '-FilePath', "`"$filePath`"",
+                '-NoWaitAfter',
+                '-AlwaysOnTop',
+                '-Popout'
+            )
+            Start-Process -FilePath $conhostExe -ArgumentList $conhostArgs -WindowStyle Normal -Wait
+        } else {
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $telemetryScript -FilePath $filePath -NoWaitAfter -AlwaysOnTop -Popout
+        }
     }
 }
 

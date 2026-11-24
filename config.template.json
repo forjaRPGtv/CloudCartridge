@@ -7,5 +7,7 @@
     "max_concurrent_downloads": 3,
     "enable_cloud_save_sync": true,
     "enable_multi_disc_prefetch": true,
-    "enable_telemetry_hud": true
+    "enable_telemetry_hud": true,
+    "popout_corner": "bottom-left",
+    "popout_close_on_complete": false
 }
