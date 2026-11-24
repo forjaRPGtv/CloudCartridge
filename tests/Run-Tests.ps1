@@ -1083,6 +1083,29 @@ try {
         Assert-True ($abrirCmd -notmatch 'Stop-Process') 'Abrir_RetroArch_com_Telemetria.cmd ainda encerra o Watcher em segundo plano.'
     }
 
+    Invoke-Test 'System tray icon is valid ICO and tray menu exposes required shortcuts' {
+        $icoFile = Join-Path $repoRoot 'assets\cloudcartridge-tray.ico'
+        Assert-True (Test-Path -LiteralPath $icoFile -PathType Leaf) 'Icone da bandeja nao encontrado.'
+        $headerBytes = [System.IO.File]::ReadAllBytes($icoFile)
+        Assert-True ($headerBytes.Length -gt 64 -and $headerBytes[0] -eq 0 -and $headerBytes[1] -eq 0 -and $headerBytes[2] -eq 1 -and $headerBytes[3] -eq 0) 'Cabecalho ICO invalido.'
+
+        $traySrc = Get-Content -LiteralPath (Join-Path $repoRoot 'CloudCartridge.Tray.ps1') -Raw -Encoding UTF8
+        Assert-True ($traySrc -match 'System\.Threading\.Mutex') 'Tray nao usa Mutex de instancia unica.'
+        Assert-True ($traySrc -match 'MouseButtons\]::Left') 'Tray nao abre menu com botao esquerdo.'
+
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        $menuJson = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'CloudCartridge.Tray.ps1') -ListMenu 2>&1
+        $menuExit = $LASTEXITCODE
+        $ErrorActionPreference = $previousPreference
+        Assert-True ($menuExit -eq 0) "ListMenu do Tray falhou: $($menuJson -join ' ')"
+        $menuItems = @((($menuJson -join "`n") | ConvertFrom-Json))
+        $menuIds = @($menuItems | ForEach-Object { $_.Id })
+        foreach ($reqId in @('telemetry', 'purge', 'saves', 'saves_dir', 'doctor', 'exit')) {
+            Assert-True ($menuIds -contains $reqId) "Atalho obrigatorio ausente na bandeja: $reqId"
+        }
+    }
+
     Invoke-Test 'CLI doctor emits versioned JSON' {
         $doctorRoot = Join-Path $tempRoot 'doctor-missing-drive'
         New-Item -ItemType Directory -Path $doctorRoot -Force | Out-Null
