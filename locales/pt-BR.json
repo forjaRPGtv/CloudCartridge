@@ -53,5 +53,7 @@
   "view_status_ok": "[OK] TUDO PRONTO PARA JOGAR",
   "view_status_warn": "[ATENCAO] HA ITENS PARA REVISAR",
   "view_no_issues": "[OK] Nenhum problema encontrado. Voce pode abrir o RetroArch normalmente!",
-  "view_press_key": "Pressione qualquer tecla para fechar..."
+  "view_press_key": "Pressione qualquer tecla para fechar...",
+  "tray_support": "Apoiar o Projeto (Doacoes)",
+  "view_support_title": "CLOUDCARTRIDGE :: APOIAR O PROJETO (OPEN-SOURCE)"
 }

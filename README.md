@@ -8,7 +8,7 @@
 
 **Automação cloud-first para bibliotecas de emulação no Windows.** O CloudCartridge integra Google Drive para Desktop, RetroArch e emuladores standalone, mantendo downloads sob demanda, cache controlado, playlists e saves protegidos — sem substituir o emulador e sem exigir IA para funcionar.
 
-> [Documentação completa](https://forjarpgtv.github.io/CloudCartridge/) · [Manual do iniciante](docs/MANUAL_INICIANTE.md) · [Manual técnico](docs/MANUAL_TECNICO.md) · [Privacidade e recuperação](docs/PRIVACIDADE_E_RECUPERACAO.md)
+> [Documentação completa](https://forjarpgtv.github.io/CloudCartridge/) · [Manual do iniciante](docs/MANUAL_INICIANTE.md) · [Manual técnico](docs/MANUAL_TECNICO.md) · [Privacidade e recuperação](docs/PRIVACIDADE_E_RECUPERACAO.md) · [Apoiar o projeto](docs/APOIE.md)
 
 ## O que o projeto resolve
 
@@ -132,6 +132,10 @@ Os testes criam fixtures em diretório temporário e não devem usar ROMs, saves
 ```
 
 Dados de runtime, configurações pessoais, bancos do Host, backups, logs, caches, credenciais e ZIPs aninhados são excluídos.
+
+## Apoiar o projeto
+
+O CloudCartridge é gratuito e open-source. Se o projeto ajuda sua biblioteca, você pode apoiar o desenvolvimento de forma 100% voluntária pelos canais listados em [docs/APOIE.md](docs/APOIE.md) (configuráveis em `support.json` e `.github/FUNDING.yml`).
 
 ## Licença
 

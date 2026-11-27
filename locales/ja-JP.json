@@ -53,5 +53,7 @@
   "view_status_ok": "[OK] プレイ準備完了",
   "view_status_warn": "[注意] 確認が必要な項目があります",
   "view_no_issues": "[OK] 問題は見つかりませんでした。そのままRetroArchを起動できます。",
-  "view_press_key": "いずれかのキーを押して閉じる..."
+  "view_press_key": "いずれかのキーを押して閉じる...",
+  "tray_support": "プロジェクトを支援する (寄付)",
+  "view_support_title": "CLOUDCARTRIDGE :: プロジェクトを支援 (OPEN-SOURCE)"
 }

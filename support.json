@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "project": "CloudCartridge",
+  "maintainer": "Arthur Reis",
+  "voluntary_notice": "O CloudCartridge e gratuito e open-source (MIT). Contribuicoes sao 100% voluntarias e apoiam apenas o desenvolvimento do software, nunca venda de ROMs, BIOS ou jogos.",
+  "channels": {
+    "pix": {
+      "label": "Pix (Brasil)",
+      "key_display": "",
+      "copy_paste": "",
+      "qr_image_path": "docs/assets/doacao-qr.png"
+    },
+    "livepix": {
+      "label": "LivePix (Brasil)",
+      "url": ""
+    },
+    "apoia_se": {
+      "label": "APOIA.se (Recorrente BR)",
+      "url": ""
+    },
+    "github_sponsors": {
+      "label": "GitHub Sponsors (Global)",
+      "url": ""
+    },
+    "kofi": {
+      "label": "Ko-fi (Global - 0% taxa)",
+      "url": ""
+    },
+    "buy_me_a_coffee": {
+      "label": "Buy Me a Coffee (Global)",
+      "url": ""
+    },
+    "patreon": {
+      "label": "Patreon (Recorrente Global)",
+      "url": ""
+    },
+    "paypal": {
+      "label": "PayPal.me (Global)",
+      "url": ""
+    }
+  }
+}

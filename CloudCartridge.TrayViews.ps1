@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # CloudCartridge.TrayViews.ps1 - Telas Wireframe Amigaveis para a Bandeja
 # Apresenta diagnostico, saves, emuladores, cache, playlists e capas em pt-BR
 # ==============================================================================
@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('doctor', 'detect', 'saves', 'purge', 'playlists', 'thumbnails')]
+    [ValidateSet('doctor', 'detect', 'saves', 'purge', 'playlists', 'thumbnails', 'support')]
     [string]$View,
     [string]$ConfigPath = '',
     [string]$Language = '',
@@ -169,7 +169,7 @@ switch ($View) {
             $badge = if ($emu.state -eq 'detected') { '[PRONTO]       ' } else { '[NAO INSTALADO]' }
             $color = if ($emu.state -eq 'detected') { 'Green' } else { 'Yellow' }
             $ver = if ($emu.version) { " (v$($emu.version))" } else { '' }
-            Draw-CardLine ("$badge $($emu.emulator)$ver — $($emu.system)") $color
+            Draw-CardLine ("$badge $($emu.emulator)$ver - $($emu.system)") $color
         }
         Draw-CardDivider
         $coresTotal = @($det.cores).Count
@@ -312,6 +312,55 @@ switch ($View) {
         }
         Draw-CardDivider
         Draw-CardLine 'Capas personalizadas nunca sao sobrescritas pelo CloudCartridge.' DarkGray
+        Draw-CardBottom Cyan
+    }
+
+    'support' {
+        Draw-CardTop (T 'view_support_title' 'CLOUDCARTRIDGE :: APOIAR O PROJETO (OPEN-SOURCE)') Cyan
+        $supportPath = Join-Path $scriptDir 'support.json'
+        $configuredCount = 0
+        if (Test-Path -LiteralPath $supportPath -PathType Leaf) {
+            try {
+                $sup = Get-Content -LiteralPath $supportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                Draw-CardLine 'O CloudCartridge e gratuito e open-source (Licenca MIT).' Green
+                Draw-CardLine 'Doacoes sao 100% voluntarias e apoiam apenas o desenvolvimento do software.' Gray
+                Draw-CardDivider
+                if ($sup.channels) {
+                    $pix = $sup.channels.pix
+                    if ($pix -and (-not [string]::IsNullOrWhiteSpace([string]$pix.key_display) -or -not [string]::IsNullOrWhiteSpace([string]$pix.copy_paste))) {
+                        $configuredCount++
+                        $pixVal = if (-not [string]::IsNullOrWhiteSpace([string]$pix.key_display)) { [string]$pix.key_display } else { [string]$pix.copy_paste }
+                        Draw-CardRow 'Pix (Brasil)' $pixVal Green
+                        if ($pix.qr_image_path) {
+                            $qrFull = Join-Path $scriptDir ([string]$pix.qr_image_path)
+                            if (Test-Path -LiteralPath $qrFull -PathType Leaf) {
+                                Draw-CardRow 'QR Code PNG' $qrFull Cyan
+                            }
+                        }
+                    }
+                    foreach ($propName in @('livepix', 'apoia_se', 'github_sponsors', 'kofi', 'buy_me_a_coffee', 'patreon', 'paypal')) {
+                        $ch = $sup.channels.$propName
+                        if ($ch -and -not [string]::IsNullOrWhiteSpace([string]$ch.url)) {
+                            $configuredCount++
+                            $lbl = if ($ch.label) { [string]$ch.label } else { $propName }
+                            Draw-CardRow $lbl ([string]$ch.url) Cyan
+                        }
+                    }
+                }
+                if ($configuredCount -eq 0) {
+                    Draw-CardLine '[INFO] Nenhum canal de doacao configurado ainda neste pacote.' Yellow
+                    Draw-CardLine 'Para ativar, preencha os links desejados em: support.json' White
+                    Draw-CardLine 'Canais suportados: Pix, LivePix, APOIA.se, GitHub Sponsors,' DarkGray
+                    Draw-CardLine 'Ko-fi, Buy Me a Coffee, Patreon e PayPal.me.' DarkGray
+                }
+            } catch {
+                Draw-CardLine '[AVISO] Nao foi possivel ler support.json.' Yellow
+            }
+        } else {
+            Draw-CardLine '[INFO] Arquivo support.json nao encontrado.' Yellow
+        }
+        Draw-CardDivider
+        Draw-CardLine 'Transparencia: doacoes nunca vendem ROMs, BIOS ou acesso a jogos.' DarkGray
         Draw-CardBottom Cyan
     }
 }

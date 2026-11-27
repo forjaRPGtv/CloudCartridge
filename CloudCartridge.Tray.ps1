@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # CloudCartridge.Tray.ps1 - Icone na Bandeja do Sistema (Fita SNES)
 # Menu rapido no botao esquerdo e direito para atalhos de terminal do CloudCartridge
 # ==============================================================================
@@ -350,6 +350,10 @@ try {
     $miHostMonitor.Add_Click({ Start-ScriptTerminal -ScriptName 'CloudCartridge.HostMonitor.ps1' })
     $null = $menu.Items.Add($miHostMonitor)
 
+    $miSupport = New-Object System.Windows.Forms.ToolStripMenuItem('Apoiar o Projeto (Doacoes)')
+    $miSupport.Add_Click({ Start-TrayView 'support' })
+    $null = $menu.Items.Add($miSupport)
+
     $null = $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 
     $miExit = New-Object System.Windows.Forms.ToolStripMenuItem('Sair da Bandeja')
@@ -397,6 +401,7 @@ try {
         $miRetroArch.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_retroarch' -Fallback 'Abrir RetroArch'
         $miDoctor.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_doctor' -Fallback 'Diagnostico Completo (Doctor)'
         $miHostMonitor.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_host_monitor' -Fallback 'Monitor do Host'
+        $miSupport.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_support' -Fallback 'Apoiar o Projeto (Doacoes)'
         $miExit.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_exit' -Fallback 'Sair da Bandeja'
     }
 

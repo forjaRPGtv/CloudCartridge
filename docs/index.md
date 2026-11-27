@@ -57,9 +57,9 @@ Consulte o [Manual técnico](MANUAL_TECNICO.md) e a documentação de [Privacida
 
 Veja o [Gate de produção](GATE_PRODUCAO_20261117.md), as fases de engenharia e o [changelog](https://github.com/forjaRPGtv/CloudCartridge/blob/main/CHANGELOG.md).
 
-### Quero contribuir
+### Quero contribuir ou apoiar
 
-Leia o [guia de contribuição](https://github.com/forjaRPGtv/CloudCartridge/blob/main/CONTRIBUTING.md), execute a suíte no Windows e nunca use dados pessoais em testes.
+Leia o [guia de contribuição](https://github.com/forjaRPGtv/CloudCartridge/blob/main/CONTRIBUTING.md), execute a suíte no Windows e nunca use dados pessoais em testes. Para apoio financeiro voluntário ao desenvolvimento open-source, veja [Apoiar o CloudCartridge](APOIE.md).
 
 ## Início rápido
 

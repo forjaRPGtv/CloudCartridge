@@ -1175,6 +1175,21 @@ try {
         Assert-True ($auth.save_root -eq $expectedUserRoot) 'Pasta isolada de saves do perfil incorreta.'
     }
 
+    Invoke-Test 'Support channels config, FUNDING.yml and Tray support view work cleanly' {
+        $supportPath = Join-Path $repoRoot 'support.json'
+        $fundingPath = Join-Path $repoRoot '.github\FUNDING.yml'
+        $apoiePath = Join-Path $repoRoot 'docs\APOIE.md'
+        Assert-True (Test-Path -LiteralPath $supportPath -PathType Leaf) 'support.json ausente.'
+        Assert-True (Test-Path -LiteralPath $fundingPath -PathType Leaf) '.github/FUNDING.yml ausente.'
+        Assert-True (Test-Path -LiteralPath $apoiePath -PathType Leaf) 'docs/APOIE.md ausente.'
+        $sup = Get-Content -LiteralPath $supportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-True ($sup.schema_version -eq 1 -and $null -ne $sup.channels.pix -and $null -ne $sup.channels.kofi -and $null -ne $sup.channels.buy_me_a_coffee -and $null -ne $sup.channels.github_sponsors) 'Schema de support.json incompleto.'
+        $supOutPt = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'CloudCartridge.TrayViews.ps1') -View support -Language pt-BR -NoPause -Ascii -NoColor 2>&1
+        Assert-True ($LASTEXITCODE -eq 0 -and (($supOutPt -join "`n") -match 'APOIAR O PROJETO')) 'TrayViews -View support (pt-BR) falhou.'
+        $supOutEn = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'CloudCartridge.TrayViews.ps1') -View support -Language en-US -NoPause -Ascii -NoColor 2>&1
+        Assert-True ($LASTEXITCODE -eq 0 -and (($supOutEn -join "`n") -match 'SUPPORT THE PROJECT')) 'TrayViews -View support (en-US) falhou.'
+    }
+
     Invoke-Test 'CLI doctor emits versioned JSON' {
         $doctorRoot = Join-Path $tempRoot 'doctor-missing-drive'
         New-Item -ItemType Directory -Path $doctorRoot -Force | Out-Null
