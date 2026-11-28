@@ -31,8 +31,8 @@ O **CloudCartridge** é um projeto gratuito e de código aberto sob a [licença 
 
 | Plataforma | Status | Link |
 |---|---|---|
-| **GitHub Sponsors** | *Em preparação* | *(preencher em `support.json` e `.github/FUNDING.yml`)* |
-| **Ko-fi** *(0% taxa da plataforma)* | *Em preparação* | *(preencher em `support.json` e `.github/FUNDING.yml`)* |
+| **GitHub Sponsors** | **Ativo** | [github.com/sponsors/forjaRPGtv](https://github.com/sponsors/forjaRPGtv) |
+| **Ko-fi** *(0% taxa da plataforma)* | **Ativo** | [ko-fi.com/arthurreiferri](https://ko-fi.com/arthurreiferri) |
 | **Buy Me a Coffee** | *Em preparação* | *(preencher em `support.json` e `.github/FUNDING.yml`)* |
 | **Patreon** *(mensal)* | *Em preparação* | *(preencher em `support.json` e `.github/FUNDING.yml`)* |
 | **PayPal.me** | *Em preparação* | *(preencher em `support.json`)* |

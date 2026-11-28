@@ -55,5 +55,6 @@
   "view_no_issues": "[OK] 未发现问题，可直接打开 RetroArch 游玩！",
   "view_press_key": "按任意键关闭窗口...",
   "tray_support": "支持项目 (赞助)",
-  "view_support_title": "CLOUDCARTRIDGE :: 支持项目 (OPEN-SOURCE)"
+  "view_support_title": "CLOUDCARTRIDGE :: 支持项目 (OPEN-SOURCE)",
+  "tray_startup_win": "随 Windows 自动启动"
 }

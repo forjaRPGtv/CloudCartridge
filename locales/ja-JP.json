@@ -55,5 +55,6 @@
   "view_no_issues": "[OK] 問題は見つかりませんでした。そのままRetroArchを起動できます。",
   "view_press_key": "いずれかのキーを押して閉じる...",
   "tray_support": "プロジェクトを支援する (寄付)",
-  "view_support_title": "CLOUDCARTRIDGE :: プロジェクトを支援 (OPEN-SOURCE)"
+  "view_support_title": "CLOUDCARTRIDGE :: プロジェクトを支援 (OPEN-SOURCE)",
+  "tray_startup_win": "Windows起動時に自動起動"
 }

@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # CloudCartridge.Tray.ps1 - Icone na Bandeja do Sistema (Fita SNES)
 # Menu rapido no botao esquerdo e direito para atalhos de terminal do CloudCartridge
 # ==============================================================================
@@ -354,6 +354,28 @@ try {
     $miSupport.Add_Click({ Start-TrayView 'support' })
     $null = $menu.Items.Add($miSupport)
 
+    $miStartupWin = New-Object System.Windows.Forms.ToolStripMenuItem('Iniciar com o Windows')
+    $miStartupWin.Add_Click({
+        $setupPath = Join-Path $scriptDir 'Setup_Background_Watcher.ps1'
+        $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+        $isEnabled = $false
+        try {
+            $p = Get-ItemProperty -LiteralPath $runKey -Name 'CloudCartridge-Tray' -ErrorAction SilentlyContinue
+            $isEnabled = ($null -ne $p -and -not [string]::IsNullOrWhiteSpace([string]$p.'CloudCartridge-Tray'))
+        } catch {}
+        if ($isEnabled) {
+            foreach ($rn in @('CloudCartridge-Watcher', 'CloudCartridge-Tray')) {
+                Remove-ItemProperty -LiteralPath $runKey -Name $rn -ErrorAction SilentlyContinue
+                Unregister-ScheduledTask -TaskName $rn -Confirm:$false -ErrorAction SilentlyContinue
+            }
+            Show-TrayToast 'CloudCartridge' 'Inicializacao automatica com o Windows desativada.'
+        } elseif (Test-Path -LiteralPath $setupPath -PathType Leaf) {
+            Start-Process -FilePath $psExe -ArgumentList @('-NoProfile', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', $setupPath, '-Apply') -WindowStyle Hidden
+            Show-TrayToast 'CloudCartridge' 'Inicializacao automatica com o Windows ativada!'
+        }
+    })
+    $null = $menu.Items.Add($miStartupWin)
+
     $null = $menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 
     $miExit = New-Object System.Windows.Forms.ToolStripMenuItem('Sair da Bandeja')
@@ -402,6 +424,7 @@ try {
         $miDoctor.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_doctor' -Fallback 'Diagnostico Completo (Doctor)'
         $miHostMonitor.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_host_monitor' -Fallback 'Monitor do Host'
         $miSupport.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_support' -Fallback 'Apoiar o Projeto (Doacoes)'
+        $miStartupWin.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_startup_win' -Fallback 'Iniciar com o Windows'
         $miExit.Text = Get-CloudCartridgeText -Locale $loc -Key 'tray_exit' -Fallback 'Sair da Bandeja'
     }
 
@@ -421,6 +444,8 @@ try {
             foreach ($k in $langItems.Keys) { $langItems[$k].Checked = ($k -ieq $curLang) }
             $miMin.Checked = (-not [bool]$script:config.popout_close_on_complete)
             $miClose.Checked = ([bool]$script:config.popout_close_on_complete)
+            $runProps = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'CloudCartridge-Tray' -ErrorAction SilentlyContinue
+            $miStartupWin.Checked = ($null -ne $runProps -and -not [string]::IsNullOrWhiteSpace([string]$runProps.'CloudCartridge-Tray'))
         } catch {}
     })
 

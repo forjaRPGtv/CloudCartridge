@@ -55,5 +55,6 @@
   "view_no_issues": "[OK] No issues found. You can open RetroArch normally!",
   "view_press_key": "Press any key to close...",
   "tray_support": "Support the Project (Donate)",
-  "view_support_title": "CLOUDCARTRIDGE :: SUPPORT THE PROJECT (OPEN-SOURCE)"
+  "view_support_title": "CLOUDCARTRIDGE :: SUPPORT THE PROJECT (OPEN-SOURCE)",
+  "tray_startup_win": "Start with Windows"
 }
