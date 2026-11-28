@@ -196,13 +196,13 @@ $settings = New-ScheduledTaskSettingsSet `
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Inicia silenciosamente o monitor de telemetria CloudCartridge ao fazer login para detectar jogos abertos no RetroArch.' -Force | Out-Null
 Write-Host "[OK] Tarefa agendada '$TaskName' registrada para o usuario $env:USERNAME." -ForegroundColor Green
 
-# Reiniciar processo em segundo plano via launcher silencioso para garantir versao atualizada
+# Reiniciar processo em segundo plano via tarefa agendada (desacoplado do terminal atual)
 Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 foreach ($p in @(Get-RunningWatcherProcesses)) {
     Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Milliseconds 400
-Start-Process -FilePath $wscriptExe -ArgumentList "//B //NoLogo `"$watcherVbs`"" -WindowStyle Hidden
+Start-ScheduledTask -TaskName $TaskName
 Start-Sleep -Milliseconds 1500
 
 $running = @(Get-RunningWatcherProcesses)
@@ -221,7 +221,7 @@ if (Test-Path -LiteralPath $trayScript -PathType Leaf) {
         Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
     }
     Start-Sleep -Milliseconds 400
-    Start-Process -FilePath $wscriptExe -ArgumentList "//B //NoLogo `"$trayVbs`"" -WindowStyle Hidden
+    Start-ScheduledTask -TaskName $TrayTaskName
     Start-Sleep -Milliseconds 1500
     $trayRunning = @(Get-RunningTrayProcesses)
     if ($trayRunning.Count -gt 0) {
