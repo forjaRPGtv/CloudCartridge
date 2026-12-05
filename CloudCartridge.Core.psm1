@@ -646,7 +646,7 @@ function Get-CloudCartridgeLocalSaveDirectories {
     }
 
     if (-not [string]::IsNullOrWhiteSpace($LocalRomsPath)) {
-        $candidates.Add((Join-Path $LocalRomsPath '_RA_SAVES'))
+        $candidates.Add([System.IO.Path]::Combine($LocalRomsPath, '_RA_SAVES'))
     }
 
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)

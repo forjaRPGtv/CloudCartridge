@@ -1115,8 +1115,40 @@ try {
         $qrPlan = ($qrOut -join "`n") | ConvertFrom-Json
         Assert-True ($qrPlan.dry_run -eq $true -and $qrPlan.applied -eq $false) 'Gerar_QR_Doacao sem -Apply nao ficou em modo previa.'
 
-        $viewOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'CloudCartridge.TrayViews.ps1') -View saves -NoPause -Ascii -NoColor 2>&1
+        $trayFixture = Join-Path $tempRoot 'tray-saves'
+        $localLibrary = Join-Path $trayFixture 'local'
+        $cloudLibrary = Join-Path $trayFixture 'cloud'
+        $localSaves = Join-Path $localLibrary '_RA_SAVES'
+        New-Item -ItemType Directory -Path $localSaves, (Join-Path $cloudLibrary '_RA_SAVES') -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $localSaves 'Fixture.srm'), 'fixture')
+        $trayConfig = Join-Path $trayFixture 'config.json'
+        Write-CloudCartridgeJsonAtomic -InputObject @{
+            local_roms_path = $localLibrary
+            google_drive_roms_path = $cloudLibrary
+            retroarch_path = ''
+        } -Path $trayConfig
+
+        $viewPowerShell = (Get-Process -Id $PID).Path
+        $viewScript = Join-Path $repoRoot 'CloudCartridge.TrayViews.ps1'
+        $viewOut = & $viewPowerShell -NoProfile -ExecutionPolicy Bypass -File $viewScript -View saves -ConfigPath $trayConfig -NoPause -Ascii -NoColor 2>&1
         Assert-True ($LASTEXITCODE -eq 0) "TrayViews (saves) falhou: $($viewOut -join ' ')"
+        Assert-True (($viewOut -join ' ') -match 'Total encontrado localmente: 1 arquivo') 'TrayViews nao contou o save da fixture.'
+        Assert-True (($viewOut -join ' ') -match '\[OK\] Conectado') 'TrayViews nao detectou a pasta de backup da fixture.'
+
+        $mountedDrives = @((Get-PSDrive -PSProvider FileSystem).Name)
+        $missingDrive = 90..68 | ForEach-Object { [string][char]$_ } |
+            Where-Object { $mountedDrives -notcontains $_ } | Select-Object -First 1
+        Assert-True (-not [string]::IsNullOrWhiteSpace($missingDrive)) 'Nenhuma letra de unidade disponivel para o teste offline.'
+        $offlineRoot = '{0}:\CloudCartridge-Tray-Fixture' -f $missingDrive
+        Write-CloudCartridgeJsonAtomic -InputObject @{
+            local_roms_path = "$offlineRoot\local"
+            google_drive_roms_path = "$offlineRoot\cloud"
+            retroarch_path = "$offlineRoot\retroarch.exe"
+        } -Path $trayConfig
+        $offlineViewOut = & $viewPowerShell -NoProfile -ExecutionPolicy Bypass -File $viewScript -View saves -ConfigPath $trayConfig -NoPause -Ascii -NoColor 2>&1
+        Assert-True ($LASTEXITCODE -eq 0) "TrayViews (saves) falhou com unidade ausente: $($offlineViewOut -join ' ')"
+        Assert-True (($offlineViewOut -join ' ') -match 'Total encontrado localmente: 0 arquivo') 'TrayViews nao exibiu o total com a unidade offline.'
+        Assert-True (($offlineViewOut -join ' ') -match 'Pasta _RA_SAVES na nuvem nao localizada') 'TrayViews nao avisou que o backup esta indisponivel.'
         $viewBoxLines = @($viewOut | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^(\+|\|)' })
         Assert-True ($viewBoxLines.Count -ge 6) 'TrayViews nao renderizou card wireframe.'
         foreach ($vl in $viewBoxLines) {

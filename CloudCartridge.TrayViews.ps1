@@ -192,7 +192,8 @@ switch ($View) {
         $saveDirs = @(Get-CloudCartridgeLocalSaveDirectories -RetroArchPath $config.retroarch_path -LocalRomsPath $config.local_roms_path)
         $raCfg = ''
         if ($config.retroarch_path) {
-            $candidateCfg = Join-Path ([System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($config.retroarch_path))) 'retroarch.cfg'
+            $retroArchDir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($config.retroarch_path))
+            $candidateCfg = [System.IO.Path]::Combine($retroArchDir, 'retroarch.cfg')
             if (Test-Path -LiteralPath $candidateCfg -PathType Leaf) { $raCfg = $candidateCfg }
         }
         $nativeConflict = $false
@@ -214,7 +215,7 @@ switch ($View) {
                 Draw-CardLine (" [--] $d (pasta ainda nao criada)") DarkGray
             }
         }
-        $cloudDir = if ($config.google_drive_roms_path) { Join-Path $config.google_drive_roms_path '_RA_SAVES' } else { '' }
+        $cloudDir = if ($config.google_drive_roms_path) { [System.IO.Path]::Combine($config.google_drive_roms_path, '_RA_SAVES') } else { '' }
         if ($cloudDir -and (Test-Path -LiteralPath $cloudDir -PathType Container)) {
             Draw-CardRow 'Backup na Nuvem' "[OK] Conectado ($cloudDir)" Green
         } else {
